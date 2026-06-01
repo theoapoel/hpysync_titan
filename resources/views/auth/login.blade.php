@@ -407,7 +407,9 @@
             <div class="left-logo">
                 <img src="{{ asset('images/happypos.png') }}" alt="HPYSync"
     style="max-width:100%;max-height:100%;object-fit:contain;">
+    <strong>SUARA INDAH GROUP</strong>
             </div>
+            
             <div class="left-sub">Integrated Hybrid POS & ERP</div>
         </div>
         <ul class="feature-list">

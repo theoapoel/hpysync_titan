@@ -89,18 +89,22 @@ Route::middleware('auth')->group(function () {
 
     // Stock Transfer
     Route::prefix('stock-transfer')->name('stock-transfer.')->middleware('permission:stock_transfer')->group(function () {
-        Route::get('/',            [StockTransferController::class, 'index'])->name('index');
-        Route::get('/send',        [StockTransferController::class, 'createSend'])->name('send.create');
-        Route::post('/send',       [StockTransferController::class, 'storeSend'])->name('send.store');
-        Route::get('/receive',     [StockTransferController::class, 'createReceive'])->name('receive.create');
-        Route::post('/receive',    [StockTransferController::class, 'storeReceive'])->name('receive.store');
-        Route::post('/load-items', [StockTransferController::class, 'loadEntryItems'])->name('load-items');
+        Route::get('/',                [StockTransferController::class, 'index'])->name('index');
+        Route::get('/send',            [StockTransferController::class, 'createSend'])->name('send.create');
+        Route::post('/send',           [StockTransferController::class, 'storeSend'])->name('send.store');
+        Route::get('/receive',         [StockTransferController::class, 'createReceive'])->name('receive.create');
+        Route::post('/receive',        [StockTransferController::class, 'storeReceive'])->name('receive.store');
+        Route::post('/load-items',     [StockTransferController::class, 'loadEntryItems'])->name('load-items');
+        Route::get('/template',        [StockTransferController::class, 'downloadTemplate'])->name('template');
+        Route::post('/import',         [StockTransferController::class, 'importCsv'])->name('import');
+        Route::post('/sync-pending',   [StockTransferController::class, 'syncPending'])->name('sync-pending');
         Route::get('/{stockTransfer}',        [StockTransferController::class, 'show'])->name('show');
         Route::post('/{stockTransfer}/retry', [StockTransferController::class, 'retry'])->name('retry');
     });
 
     // Sync HPY — jalankan (permission:sync), konfigurasi (admin only)
     Route::prefix('sync')->name('sync.')->group(function () {
+        Route::get('/ping', [ErpSyncController::class, 'ping'])->name('ping'); // semua user auth
         Route::middleware('permission:sync')->group(function () {
             Route::get('/',                           [ErpSyncController::class, 'index'])->name('index');
             Route::post('/all',                       [ErpSyncController::class, 'syncAll'])->name('all');

@@ -105,6 +105,36 @@
                     </div>
                 </div>
 
+                {{-- Auto Sync --}}
+                <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
+                <div style="font-weight:600;font-size:14px;margin-bottom:12px;color:var(--text1)">
+                    <i class="fas fa-sync-alt text-blue" style="margin-right:6px"></i>Auto Sync Transaksi
+                </div>
+
+                <div class="form-group">
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+                        <input type="checkbox" name="auto_sync_enabled" id="autoSyncEnabled"
+                            {{ ($settings['auto_sync_enabled'] ?? '0') == '1' ? 'checked' : '' }}
+                            onchange="toggleAutoSyncInterval()"
+                            style="width:16px;height:16px;accent-color:var(--blue)">
+                        <span style="font-size:13px;font-weight:500">Aktifkan Auto Sync Otomatis</span>
+                    </label>
+                    <p style="font-size:12px;color:var(--text3);margin-top:4px;margin-left:26px">
+                        Sistem akan otomatis sync transaksi pending ke ERP HPY secara berkala
+                    </p>
+                </div>
+
+                <div class="form-group" id="autoSyncIntervalGroup"
+                    style="{{ ($settings['auto_sync_enabled'] ?? '0') == '1' ? '' : 'display:none' }}">
+                    <label class="form-label">Interval Auto Sync (menit)</label>
+                    <div style="display:flex;align-items:center;gap:10px">
+                        <input type="number" name="auto_sync_interval" class="form-control"
+                            value="{{ $settings['auto_sync_interval'] ?: '5' }}"
+                            min="1" max="60" style="width:100px">
+                        <span style="font-size:13px;color:var(--text3)">menit sekali (min: 1, maks: 60)</span>
+                    </div>
+                </div>
+
                 <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveSettings()">
                     <i class="fas fa-save"></i> Simpan Pengaturan
                 </button>
@@ -131,6 +161,11 @@
 
 @push('scripts')
 <script>
+function toggleAutoSyncInterval() {
+    const enabled = document.getElementById('autoSyncEnabled').checked;
+    document.getElementById('autoSyncIntervalGroup').style.display = enabled ? '' : 'none';
+}
+
 // Radio button visual untuk tampilan produk
 function updateProdDisplayUI() {
     document.querySelectorAll('.prod-display-radio').forEach(radio => {

@@ -13,7 +13,13 @@
         </h1>
         <p class="page-subtitle">Kirim & terima barang melalui ERP HPY Material Transfer</p>
     </div>
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="{{ route('stock-transfer.template') }}" class="btn btn-outline" title="Download format CSV untuk upload offline">
+            <i class="fas fa-file-csv"></i> Download Template CSV
+        </a>
+        <button type="button" class="btn btn-outline" onclick="document.getElementById('importCsvModal').style.display='flex'" title="Upload transfer via file CSV">
+            <i class="fas fa-upload"></i> Import CSV
+        </button>
         <a href="{{ route('stock-transfer.receive.create') }}" class="btn btn-outline">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:4px;">
                 <path d="M12 5v14M5 12l7 7 7-7"/>
@@ -26,6 +32,54 @@
             </svg>
             Kirim Barang
         </a>
+    </div>
+</div>
+
+{{-- Modal Import CSV --}}
+<div id="importCsvModal"
+    style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:520px;box-shadow:0 8px 40px rgba(0,0,0,.2)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+            <div style="font-size:16px;font-weight:700"><i class="fas fa-upload text-blue" style="margin-right:8px"></i>Import Transfer via CSV</div>
+            <button onclick="document.getElementById('importCsvModal').style.display='none'"
+                style="background:none;border:none;font-size:20px;cursor:pointer;color:var(--text3)">&times;</button>
+        </div>
+
+        <div class="alert alert-info" style="margin-bottom:16px;font-size:13px">
+            <i class="fas fa-info-circle"></i>
+            Gunakan fitur ini saat <strong>internet tidak tersedia</strong>. Transfer akan disimpan lokal dan otomatis disinkronkan ke ERP saat kembali online.
+            <br>Belum punya template? <a href="{{ route('stock-transfer.template') }}" style="color:var(--blue);font-weight:600">Download Template CSV</a>
+        </div>
+
+        <form method="POST" action="{{ route('stock-transfer.import') }}" enctype="multipart/form-data">
+            @csrf
+            <div class="form-group">
+                <label class="form-label">File CSV <span style="color:var(--red)">*</span></label>
+                <input type="file" name="csv_file" accept=".csv,.txt" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Dari Gudang <span style="color:var(--red)">*</span></label>
+                <input type="text" name="from_warehouse" class="form-control"
+                    placeholder="Nama gudang asal sesuai ERP" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Ke Gudang <span style="color:var(--red)">*</span></label>
+                <input type="text" name="to_warehouse" class="form-control"
+                    placeholder="Nama gudang tujuan sesuai ERP" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Catatan</label>
+                <input type="text" name="notes" class="form-control"
+                    placeholder="Opsional" maxlength="500">
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+                <button type="button" class="btn btn-outline"
+                    onclick="document.getElementById('importCsvModal').style.display='none'">Batal</button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-upload"></i> Import Sekarang
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 

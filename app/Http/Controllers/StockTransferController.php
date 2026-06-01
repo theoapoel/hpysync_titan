@@ -267,6 +267,162 @@ class StockTransferController extends Controller
     }
 
     // ----------------------------------------------------------
+    // SYNC PENDING — dipanggil otomatis saat ERP kembali online
+    // ----------------------------------------------------------
+    public function syncPending()
+    {
+        $pending = StockTransfer::where('erp_sync_status', 'pending')
+            ->with('items.product')
+            ->get();
+
+        $synced = 0;
+        $failed = 0;
+
+        foreach ($pending as $transfer) {
+            $result = $transfer->isOutgoing()
+                ? $this->erp->createOutgoingTransfer($transfer)
+                : $this->erp->createIncomingReceipt($transfer);
+
+            if ($result['success']) {
+                $synced++;
+            } else {
+                $failed++;
+            }
+        }
+
+        return response()->json(['success' => true, 'synced' => $synced, 'failed' => $failed]);
+    }
+
+    // ----------------------------------------------------------
+    // DOWNLOAD TEMPLATE CSV
+    // ----------------------------------------------------------
+    public function downloadTemplate()
+    {
+        $warehouses = Warehouse::activeList()->pluck('name')->implode(' / ');
+        $products   = Product::where('is_active', true)->orderBy('name')
+            ->get(['name', 'sku', 'unit']);
+
+        $lines   = [];
+        $lines[] = "item_code,item_name,quantity,unit,notes";
+        $lines[] = "# Isi kolom di bawah ini. item_code = SKU produk.";
+        $lines[] = "# Hapus baris yang diawali # sebelum upload.";
+        $lines[] = "# Warehouse tersedia: {$warehouses}";
+        $lines[] = "#";
+
+        foreach ($products as $p) {
+            $lines[] = implode(',', [
+                $p->sku,
+                '"' . str_replace('"', '""', $p->name) . '"',
+                '0',
+                $p->unit ?? 'Nos',
+                '',
+            ]);
+        }
+
+        $csv      = implode("\r\n", $lines);
+        $filename = 'template-transfer-' . now()->format('Ymd') . '.csv';
+
+        return response($csv, 200, [
+            'Content-Type'        => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    // ----------------------------------------------------------
+    // IMPORT CSV — simpan transfer offline, sync ke ERP jika bisa
+    // ----------------------------------------------------------
+    public function importCsv(Request $request)
+    {
+        $request->validate([
+            'csv_file'       => 'required|file|mimes:csv,txt|max:5120',
+            'from_warehouse' => 'required|string',
+            'to_warehouse'   => 'required|string|different:from_warehouse',
+            'notes'          => 'nullable|string|max:500',
+        ]);
+
+        $lines = array_filter(
+            array_map('trim', explode("\n", file_get_contents($request->file('csv_file')->getPathname()))),
+            fn($l) => $l !== '' && !str_starts_with($l, '#')
+        );
+
+        // Lewati header
+        $header = array_shift($lines);
+        $cols   = array_map('trim', str_getcsv($header));
+
+        $items  = [];
+        $errors = [];
+        $row    = 1;
+
+        foreach ($lines as $line) {
+            $row++;
+            $data = array_map('trim', str_getcsv($line));
+            $map  = array_combine($cols, array_pad($data, count($cols), ''));
+
+            $sku = $map['item_code'] ?? '';
+            $qty = (float) ($map['quantity'] ?? 0);
+
+            if (!$sku) { $errors[] = "Baris {$row}: item_code kosong."; continue; }
+            if ($qty <= 0) { $errors[] = "Baris {$row}: quantity harus > 0."; continue; }
+
+            $product = Product::where('sku', $sku)
+                ->orWhere('erp_item_code', $sku)
+                ->first();
+
+            $items[] = [
+                'item_code' => $product?->erp_item_code ?? $sku,
+                'item_name' => $map['item_name'] ?: ($product?->name ?? $sku),
+                'sku'       => $sku,
+                'product_id'=> $product?->id,
+                'quantity'  => $qty,
+                'unit'      => $map['unit'] ?: ($product?->unit ?? 'Nos'),
+                'notes'     => $map['notes'] ?? null,
+            ];
+        }
+
+        if (empty($items)) {
+            return back()->with('error', 'Tidak ada item valid di file CSV. ' . implode(' ', $errors));
+        }
+
+        DB::beginTransaction();
+        try {
+            $transfer = StockTransfer::create([
+                'transfer_no'    => StockTransfer::generateTransferNo('outgoing'),
+                'type'           => 'outgoing',
+                'status'         => 'draft',
+                'local_status'   => 'sent',
+                'from_warehouse' => $request->from_warehouse,
+                'to_warehouse'   => $request->to_warehouse,
+                'notes'          => $request->notes,
+                'user_id'        => auth()->id(),
+                'erp_sync_status'=> 'pending',
+            ]);
+
+            foreach ($items as $item) {
+                StockTransferItem::create(array_merge($item, ['stock_transfer_id' => $transfer->id]));
+            }
+
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menyimpan transfer: ' . $e->getMessage());
+        }
+
+        // Coba sync ke ERP — jika gagal, tetap tersimpan sebagai pending
+        $transfer->load('items.product');
+        $result = $this->erp->createOutgoingTransfer($transfer);
+
+        $notice = count($errors) ? ' Peringatan: ' . implode(' ', $errors) : '';
+
+        if ($result['success']) {
+            return redirect()->route('stock-transfer.show', $transfer)
+                ->with('success', "Import berhasil: {$transfer->transfer_no} ({$result['docname']}).{$notice}");
+        }
+
+        return redirect()->route('stock-transfer.show', $transfer)
+            ->with('error', "Import berhasil disimpan, sync ERP gagal (akan dicoba ulang saat online): {$result['error']}{$notice}");
+    }
+
+    // ----------------------------------------------------------
     // HELPER — map products to JS-safe array (avoid multi-line @json in Blade)
     // ----------------------------------------------------------
     private function mapProductsForJs(): array

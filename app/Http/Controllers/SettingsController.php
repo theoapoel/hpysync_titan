@@ -11,6 +11,7 @@ class SettingsController extends Controller
         'store_name', 'store_tagline', 'store_address',
         'store_phone', 'store_email', 'receipt_footer', 'pos_class',
         'pos_product_display',
+        'auto_sync_enabled', 'auto_sync_interval',
     ];
 
     public function index()
@@ -26,18 +27,23 @@ class SettingsController extends Controller
     public function save(Request $request)
     {
         $request->validate([
-            'store_name'     => 'required|string|max:100',
-            'store_tagline'  => 'nullable|string|max:150',
-            'store_address'  => 'nullable|string|max:300',
-            'store_phone'    => 'nullable|string|max:30',
-            'store_email'    => 'nullable|email|max:100',
-            'receipt_footer' => 'nullable|string|max:200',
+            'store_name'          => 'required|string|max:100',
+            'store_tagline'       => 'nullable|string|max:150',
+            'store_address'       => 'nullable|string|max:300',
+            'store_phone'         => 'nullable|string|max:30',
+            'store_email'         => 'nullable|email|max:100',
+            'receipt_footer'      => 'nullable|string|max:200',
             'pos_class'           => 'nullable|string|max:100',
             'pos_product_display' => 'nullable|in:image,text',
+            'auto_sync_enabled'   => 'nullable|in:0,1',
+            'auto_sync_interval'  => 'nullable|integer|min:1|max:60',
         ]);
 
-        foreach (self::STORE_KEYS as $key) {
-            Setting::set($key, $request->input($key, ''), 'store');
+        $data = $request->only(self::STORE_KEYS);
+        $data['auto_sync_enabled'] = $request->has('auto_sync_enabled') ? '1' : '0';
+
+        foreach ($data as $key => $value) {
+            Setting::set($key, $value ?? '', 'store');
         }
 
         return response()->json(['success' => true]);

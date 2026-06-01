@@ -47,6 +47,32 @@ class ErpSyncController extends Controller
         return response()->json($result);
     }
 
+    // Lightweight ping — cached 30s, accessible to all authenticated users
+    public function ping()
+    {
+        $url = Setting::get('erpnext_url', '');
+        if (!$url) {
+            return response()->json(['online' => false, 'reason' => 'not_configured']);
+        }
+
+        $cacheKey = 'erp_ping_status';
+        $cached   = \Illuminate\Support\Facades\Cache::get($cacheKey);
+        if ($cached !== null) {
+            return response()->json($cached);
+        }
+
+        try {
+            $client = new \GuzzleHttp\Client(['timeout' => 5, 'verify' => false]);
+            $client->get(rtrim($url, '/') . '/api/method/ping');
+            $result = ['online' => true];
+        } catch (\Exception $e) {
+            $result = ['online' => false, 'reason' => 'unreachable'];
+        }
+
+        \Illuminate\Support\Facades\Cache::put($cacheKey, $result, 30);
+        return response()->json($result);
+    }
+
     public function syncAll()
     {
         $result = $this->erp->syncPendingTransactions();

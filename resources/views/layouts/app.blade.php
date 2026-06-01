@@ -200,6 +200,15 @@
         </a>
         <div class="header-right">
             @php $pendingSync = \App\Models\Transaction::where('erp_sync_status','pending')->where('status','completed')->count(); @endphp
+
+            {{-- ERP Online/Offline Indicator --}}
+            <div id="erp-status-pill"
+                style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;background:#F1F3F4;color:var(--text3);cursor:default;transition:background .3s,color .3s"
+                title="Status koneksi ERP HPY">
+                <span id="erp-status-dot" style="width:8px;height:8px;border-radius:50%;background:#9AA0A6;flex-shrink:0;transition:background .3s"></span>
+                <span id="erp-status-text">ERP ...</span>
+            </div>
+
             @if($pendingSync > 0)
             <a href="{{ route('sync.index') }}" class="sync-badge warn">
                 <i class="fas fa-sync-alt"></i> {{ $pendingSync }} Pending Sync
@@ -233,6 +242,8 @@
             $canStock         = $u->hasPermission('stock');
             $canSync          = $u->hasPermission('sync');
             $showManajemen    = $canProducts || $canCustomers || $canStockTransfer || $canStock;
+            $autoSyncEnabled  = \App\Models\Setting::get('auto_sync_enabled', '0');
+            $autoSyncInterval = max(1, (int) \App\Models\Setting::get('auto_sync_interval', '5'));
         @endphp
 
         <div class="nav-section">Menu</div>
@@ -381,6 +392,66 @@
     function formatMoney(n) {
         return 'Rp ' + parseFloat(n||0).toLocaleString('id-ID',{minimumFractionDigits:0});
     }
+
+    // ── ERP Online/Offline Indicator ──────────────────────────────
+    let erpWasOnline = null;
+
+    async function pingErp() {
+        const pill = document.getElementById('erp-status-pill');
+        const dot  = document.getElementById('erp-status-dot');
+        const text = document.getElementById('erp-status-text');
+        try {
+            const res      = await api.get('{{ route("sync.ping") }}');
+            const isOnline = res.online === true;
+
+            dot.style.background  = isOnline ? '#34A853' : '#EA4335';
+            text.textContent      = isOnline ? 'ERP Online' : 'ERP Offline';
+            pill.style.background = isOnline ? '#E6F4EA' : '#FCE8E6';
+            pill.style.color      = isOnline ? '#137333'  : '#C5221F';
+
+            if (erpWasOnline === false && isOnline) {
+                onErpCameOnline();
+            }
+            erpWasOnline = isOnline;
+        } catch (e) {
+            dot.style.background  = '#EA4335';
+            text.textContent      = 'ERP Offline';
+            pill.style.background = '#FCE8E6';
+            pill.style.color      = '#C5221F';
+            erpWasOnline = false;
+        }
+    }
+
+    function onErpCameOnline() {
+        @if($canStockTransfer)
+        // Auto-sync pending stock transfers
+        api.post('{{ route("stock-transfer.sync-pending") }}').then(r => {
+            if (r.synced > 0) toast(`${r.synced} transfer berhasil disinkronkan ke ERP.`, 'success');
+        }).catch(() => {});
+        @endif
+
+        @if($canSync && $autoSyncEnabled == '1')
+        // Auto-sync pending transactions saat kembali online
+        api.post('{{ route("sync.all") }}').then(r => {
+            if ((r.synced ?? 0) > 0) toast(`${r.synced} transaksi disinkronkan ke ERP.`, 'success');
+        }).catch(() => {});
+        @endif
+    }
+
+    // Ping langsung saat load, lalu setiap 60 detik
+    pingErp();
+    setInterval(pingErp, 60000);
+
+    @if($canSync && $autoSyncEnabled == '1')
+    // Auto-sync transaksi setiap {{ $autoSyncInterval }} menit
+    setInterval(() => {
+        if (erpWasOnline) {
+            api.post('{{ route("sync.all") }}').then(r => {
+                if ((r.synced ?? 0) > 0) toast(`Auto-sync: ${r.synced} transaksi disinkronkan.`, 'success');
+            }).catch(() => {});
+        }
+    }, {{ $autoSyncInterval * 60 * 1000 }});
+    @endif
     </script>
     @stack('scripts')
 </body>
