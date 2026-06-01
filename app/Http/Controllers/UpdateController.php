@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 class UpdateController extends Controller
 {
     private const GITHUB_REPO   = 'theoapoel/mitra-pos-hpy';
-    private const GITHUB_BRANCH = 'main';
+    private const GITHUB_BRANCH = 'master';
 
     public function index()
     {
