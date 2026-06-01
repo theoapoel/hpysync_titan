@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use GuzzleHttp\Client;
+use Illuminate\Http\Request;
+
+class UpdateController extends Controller
+{
+    private const GITHUB_REPO   = 'theoapoel/mitra-pos-hpy';
+    private const GITHUB_BRANCH = 'main';
+
+    public function index()
+    {
+        return view('update.index', ['local' => $this->localVersionInfo()]);
+    }
+
+    public function checkLatest(Request $request)
+    {
+        $request->validate(['github_token' => 'required|string']);
+
+        try {
+            $client = new Client(['timeout' => 10, 'verify' => false]);
+            $res    = $client->get(
+                'https://api.github.com/repos/' . self::GITHUB_REPO . '/commits/' . self::GITHUB_BRANCH,
+                [
+                    'headers' => [
+                        'User-Agent'    => 'MitraPOS/1.0',
+                        'Accept'        => 'application/vnd.github.v3+json',
+                        'Authorization' => 'Bearer ' . $request->github_token,
+                    ],
+                ]
+            );
+
+            $data = json_decode($res->getBody()->getContents(), true);
+
+            return response()->json([
+                'success' => true,
+                'sha'     => substr($data['sha'] ?? '', 0, 7),
+                'message' => $data['commit']['message'] ?? '',
+                'date'    => $data['commit']['author']['date'] ?? '',
+                'author'  => $data['commit']['author']['name'] ?? '',
+            ]);
+
+        } catch (\GuzzleHttp\Exception\ClientException $e) {
+            $status = $e->getResponse()->getStatusCode();
+            if ($status === 404) {
+                return response()->json([
+                    'success' => false,
+                    'error'   => 'Token tidak memiliki akses ke repository (404). Pastikan token bertipe Classic PAT dengan scope "repo", atau Fine-grained PAT dengan permission "Contents: Read".',
+                ], 422);
+            }
+            if ($status === 401) {
+                return response()->json([
+                    'success' => false,
+                    'error'   => 'Token tidak valid atau sudah kedaluwarsa (401). Buat token baru di GitHub → Settings → Developer settings → Personal access tokens.',
+                ], 422);
+            }
+            return response()->json([
+                'success' => false,
+                'error'   => 'GitHub API error ' . $status . ': ' . $e->getMessage(),
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'Gagal menghubungi GitHub: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function run(Request $request)
+    {
+        $request->validate([
+            'github_token' => 'required|string',
+        ]);
+
+        $log     = [];
+        $base    = base_path();
+        $pullUrl = 'https://' . $request->github_token . '@github.com/' . self::GITHUB_REPO . '.git';
+
+        // 1. git pull
+        $log[] = '▶ git pull ' . self::GITHUB_BRANCH;
+        exec(
+            'git -C ' . escapeshellarg($base) . ' pull ' . escapeshellarg($pullUrl) . ' ' . self::GITHUB_BRANCH . ' 2>&1',
+            $pullOut,
+            $code
+        );
+        foreach ($pullOut as $line) $log[] = $line;
+
+        if ($code !== 0) {
+            return response()->json(['success' => false, 'error' => 'git pull gagal.', 'log' => $log]);
+        }
+
+        // 2. composer install
+        $log[] = '';
+        $log[] = '▶ composer install --no-dev --optimize-autoloader';
+        exec(
+            'composer install --no-dev --optimize-autoloader --working-dir=' . escapeshellarg($base) . ' 2>&1',
+            $composerOut
+        );
+        foreach ($composerOut as $line) $log[] = $line;
+
+        // 3. migrate
+        $log[] = '';
+        $log[] = '▶ php artisan migrate --force';
+        exec(PHP_BINARY . ' ' . escapeshellarg($base . '/artisan') . ' migrate --force 2>&1', $migrateOut);
+        foreach ($migrateOut as $line) $log[] = $line;
+
+        // 4. npm run build
+        $log[] = '';
+        $log[] = '▶ npm run build';
+        exec('npm --prefix ' . escapeshellarg($base) . ' run build 2>&1', $npmOut);
+        foreach ($npmOut as $line) $log[] = $line;
+
+        // 5. clear caches
+        $log[] = '';
+        $log[] = '▶ cache:clear / config:clear / view:clear / route:clear';
+        foreach (['cache:clear', 'config:clear', 'view:clear', 'route:clear'] as $cmd) {
+            $out = [];
+            exec(PHP_BINARY . ' ' . escapeshellarg($base . '/artisan') . ' ' . $cmd . ' 2>&1', $out);
+            foreach ($out as $line) $log[] = $line;
+        }
+
+        return response()->json(['success' => true, 'log' => $log]);
+    }
+
+    private function localVersionInfo(): array
+    {
+        $base     = base_path();
+        $headFile = $base . '/.git/HEAD';
+
+        if (!file_exists($headFile)) {
+            return ['sha' => 'unknown', 'date' => '', 'message' => '', 'branch' => ''];
+        }
+
+        $head   = trim(file_get_contents($headFile));
+        $sha    = 'unknown';
+        $branch = '';
+
+        if (str_starts_with($head, 'ref: ')) {
+            $ref     = substr($head, 5);
+            $branch  = basename($ref);
+            $refFile = $base . '/.git/' . $ref;
+            if (file_exists($refFile)) {
+                $sha = trim(file_get_contents($refFile));
+            }
+        } else {
+            $sha = $head;
+        }
+
+        $logOut = [];
+        exec('git -C ' . escapeshellarg($base) . ' log -1 --format="%ci|||%s" HEAD 2>&1', $logOut);
+        $date = $message = '';
+        if (!empty($logOut[0]) && str_contains($logOut[0], '|||')) {
+            [$date, $message] = explode('|||', $logOut[0], 2);
+        }
+
+        return [
+            'sha'     => substr($sha, 0, 7),
+            'date'    => trim($date),
+            'message' => trim($message),
+            'branch'  => $branch,
+        ];
+    }
+}
