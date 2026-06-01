@@ -46,7 +46,7 @@
             <span id="latestBadge" class="badge badge-gray">BELUM DICEK</span>
         </div>
         <div class="card-body" id="latestBody">
-            <div class="text-muted text-sm">Masukkan GitHub Token lalu klik <strong>Cek Update</strong>.</div>
+            <div class="text-muted text-sm">Masukkan Fine-grained personal access tokens lalu klik <strong>Cek Update</strong>.</div>
         </div>
     </div>
 </div>
@@ -54,12 +54,12 @@
 {{-- Input token + cek --}}
 <div class="card" style="margin-bottom:20px">
     <div class="card-header">
-        <div class="card-title"><i class="fab fa-github"></i> GitHub Token</div>
+        <div class="card-title"><i class="fab fa-github"></i> Token Update</div>
     </div>
     <div class="card-body">
         <div class="alert alert-info" style="margin-bottom:16px">
             <i class="fas fa-info-circle"></i>
-            Token GitHub diberikan oleh HPY Solution. Masukkan token yang diterima, lalu klik <strong>Cek Update</strong>.
+            Fine-grained personal access tokens diberikan oleh HPY Solution. Masukkan token yang diterima, lalu klik <strong>Cek Update</strong>.
         </div>
         <div style="display:flex;gap:12px;align-items:flex-end">
             <div class="form-group" style="flex:1;margin-bottom:0">
