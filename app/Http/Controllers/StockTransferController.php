@@ -298,22 +298,23 @@ class StockTransferController extends Controller
     // ----------------------------------------------------------
     public function downloadTemplate()
     {
-        $warehouses = Warehouse::activeList()->pluck('name')->implode(' / ');
+        $warehouses = Warehouse::activeList()->pluck('name')->implode(' | ');
         $products   = Product::where('is_active', true)->orderBy('name')
             ->get(['name', 'sku', 'unit']);
 
         $lines   = [];
-        $lines[] = "item_code,item_name,quantity,unit,notes";
-        $lines[] = "# Isi kolom di bawah ini. item_code = SKU produk.";
-        $lines[] = "# Hapus baris yang diawali # sebelum upload.";
+        $lines[] = 'item_code,item_name,quantity,unit,notes';
+        $lines[] = '# PETUNJUK: Isi kolom quantity dengan angka > 0. Baris quantity=0 akan dilewati.';
+        $lines[] = '# item_code = SKU produk (kolom SKU di halaman Produk)';
         $lines[] = "# Warehouse tersedia: {$warehouses}";
-        $lines[] = "#";
+        $lines[] = '# CONTOH:';
+        $lines[] = '# SKU-001,"Nama Produk",5,Nos,Catatan opsional';
 
         foreach ($products as $p) {
             $lines[] = implode(',', [
                 $p->sku,
                 '"' . str_replace('"', '""', $p->name) . '"',
-                '0',
+                '',                   // quantity dikosongkan — wajib diisi user
                 $p->unit ?? 'Nos',
                 '',
             ]);
@@ -323,7 +324,7 @@ class StockTransferController extends Controller
         $filename = 'template-transfer-' . now()->format('Ymd') . '.csv';
 
         return response($csv, 200, [
-            'Content-Type'        => 'text/csv',
+            'Content-Type'        => 'text/csv; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
     }
@@ -340,29 +341,41 @@ class StockTransferController extends Controller
             'notes'          => 'nullable|string|max:500',
         ]);
 
-        $lines = array_filter(
-            array_map('trim', explode("\n", file_get_contents($request->file('csv_file')->getPathname()))),
+        $raw = file_get_contents($request->file('csv_file')->getPathname());
+        // Strip UTF-8 BOM yang ditambahkan Excel
+        $raw = ltrim($raw, "\xEF\xBB\xBF");
+
+        $allLines = array_filter(
+            array_map('trim', explode("\n", $raw)),
             fn($l) => $l !== '' && !str_starts_with($l, '#')
         );
+        $allLines = array_values($allLines);
 
-        // Lewati header
-        $header = array_shift($lines);
-        $cols   = array_map('trim', str_getcsv($header));
+        // Auto-detect delimiter (koma atau titik koma)
+        $header    = $allLines[0] ?? '';
+        $delimiter = substr_count($header, ';') > substr_count($header, ',') ? ';' : ',';
+
+        array_shift($allLines); // buang baris header
+        $cols = array_map('trim', str_getcsv($header, $delimiter));
+        // Bersihkan BOM dari nama kolom pertama (double-safe)
+        $cols[0] = ltrim($cols[0] ?? '', "\xEF\xBB\xBF");
 
         $items  = [];
         $errors = [];
         $row    = 1;
 
-        foreach ($lines as $line) {
+        foreach ($allLines as $line) {
             $row++;
-            $data = array_map('trim', str_getcsv($line));
-            $map  = array_combine($cols, array_pad($data, count($cols), ''));
+            $data = array_map('trim', str_getcsv($line, $delimiter));
+            if (count($data) < 2) continue; // baris kosong/tidak valid
 
-            $sku = $map['item_code'] ?? '';
-            $qty = (float) ($map['quantity'] ?? 0);
+            $map = array_combine($cols, array_pad($data, count($cols), ''));
 
-            if (!$sku) { $errors[] = "Baris {$row}: item_code kosong."; continue; }
-            if ($qty <= 0) { $errors[] = "Baris {$row}: quantity harus > 0."; continue; }
+            $sku = trim($map['item_code'] ?? '');
+            $qty = (float) str_replace(',', '.', $map['quantity'] ?? '');
+
+            if (!$sku) continue; // baris kosong dilewati
+            if ($qty <= 0) { $errors[] = "Baris {$row} ({$sku}): quantity harus > 0, dilewati."; continue; }
 
             $product = Product::where('sku', $sku)
                 ->orWhere('erp_item_code', $sku)
@@ -380,7 +393,10 @@ class StockTransferController extends Controller
         }
 
         if (empty($items)) {
-            return back()->with('error', 'Tidak ada item valid di file CSV. ' . implode(' ', $errors));
+            $hint = empty($errors)
+                ? 'Pastikan kolom quantity diisi dengan angka > 0.'
+                : implode(' ', $errors);
+            return back()->with('error', 'Tidak ada item valid di file CSV. ' . $hint);
         }
 
         DB::beginTransaction();
