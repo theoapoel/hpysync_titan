@@ -8,9 +8,9 @@ use App\Models\RolePermission;
 
 class User extends Authenticatable
 {
-    protected $fillable = ['name', 'email', 'password', 'role', 'pin', 'is_active'];
+    protected $fillable = ['name', 'email', 'erp_user_name', 'erp_last_sync', 'password', 'role', 'pin', 'is_active'];
     protected $hidden = ['password', 'remember_token', 'pin'];
-    protected $casts = ['is_active' => 'boolean'];
+    protected $casts = ['is_active' => 'boolean', 'erp_last_sync' => 'datetime'];
 
     public function transactions(): HasMany
     {

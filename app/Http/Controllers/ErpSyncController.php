@@ -36,6 +36,7 @@ class ErpSyncController extends Controller
             'erpnext_pos_profile'     => Setting::get('erpnext_pos_profile', env('ERPNEXT_POS_PROFILE')),
             'erpnext_walkin_customer' => Setting::get('erpnext_walkin_customer', 'Walk-in Customer'),
             'erpnext_price_list'      => Setting::get('erpnext_price_list', ''),
+            'erpnext_cashier_field'   => Setting::get('erpnext_cashier_field', ''),
         ];
 
         return view('sync.index', compact('stats', 'recentLogs', 'failedTransactions', 'settings'));
@@ -81,7 +82,7 @@ class ErpSyncController extends Controller
 
     public function syncSingle(Transaction $transaction)
     {
-        $transaction->load(['items.product', 'customer']);
+        $transaction->load(['items.product', 'customer', 'user']);
         $result = $this->erp->syncTransaction($transaction);
         return response()->json($result);
     }
@@ -193,9 +194,10 @@ class ErpSyncController extends Controller
             'erpnext_pos_profile'     => 'nullable|string',
             'erpnext_walkin_customer' => 'nullable|string|max:140',
             'erpnext_price_list'      => 'nullable|string|max:140',
+            'erpnext_cashier_field'   => ['nullable', 'string', 'max:140', 'regex:/^[a-z][a-z0-9_]*$/'],
         ]);
 
-        foreach ($request->only(['erpnext_url','erpnext_api_key','erpnext_api_secret','erpnext_company','erpnext_pos_profile','erpnext_walkin_customer','erpnext_price_list']) as $k => $v) {
+        foreach ($request->only(['erpnext_url','erpnext_api_key','erpnext_api_secret','erpnext_company','erpnext_pos_profile','erpnext_walkin_customer','erpnext_price_list','erpnext_cashier_field']) as $k => $v) {
             Setting::set($k, $v, 'erpnext');
         }
 

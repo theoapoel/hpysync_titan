@@ -154,6 +154,7 @@ Route::middleware('auth')->group(function () {
         });
 
         // Manajemen User
+        Route::post('/users/pull-erp', [UserController::class, 'pullFromErp'])->name('users.pull-erp');
         Route::post('/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle-active');
         Route::resource('users', UserController::class)->except(['show']);
 

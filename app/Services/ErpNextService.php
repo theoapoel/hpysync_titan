@@ -175,6 +175,20 @@ class ErpNextService
             $payload['selling_price_list'] = $priceList;
         }
 
+        // Atribusi kasir: transaksi dibuat offline lalu di-sync memakai satu API key,
+        // sehingga "owner" dokumen di ERP selalu user pemilik API key. Kasir yang
+        // sebenarnya dicatat di remarks, dan di field Link→User bila dikonfigurasi.
+        $cashier = $transaction->user;
+        if ($cashier) {
+            $erpUser = $cashier->erp_user_name;
+            $payload['remarks'] = 'Kasir POS: ' . $cashier->name . ' (' . ($erpUser ?: $cashier->email) . ')';
+
+            $cashierField = trim((string) \App\Models\Setting::get('erpnext_cashier_field', ''));
+            if ($cashierField !== '' && $erpUser) {
+                $payload[$cashierField] = $erpUser;
+            }
+        }
+
         // Pajak: pakai Sales Taxes and Charges Template dari POS Profile bila ada
         // (misalnya PPN termasuk harga), supaya pajak terpisah di pembukuan.
         $template = $this->getPosTaxTemplate($posProfile);
@@ -402,6 +416,40 @@ class ErpNextService
     }
 
     // =========================================================
+    // PULL USERS FROM ERPNext
+    // =========================================================
+    /**
+     * Ambil System User dari ERP HPY (aktif maupun nonaktif, supaya status
+     * disabled bisa diteruskan ke POS). Password tidak pernah ikut ditarik.
+     * API key harus punya izin baca doctype User.
+     */
+    public function pullUsers(int $limit = 100, int $start = 0): array
+    {
+        try {
+            $response = $this->client->get('/api/resource/User', [
+                'query' => [
+                    'fields'      => json_encode(['name', 'email', 'full_name', 'enabled']),
+                    'filters'     => json_encode([
+                        ['user_type', '=', 'System User'],
+                        ['name', 'not in', ['Administrator', 'Guest']],
+                    ]),
+                    'order_by'    => 'name asc',
+                    'limit'       => $limit,
+                    'limit_start' => $start,
+                ]
+            ]);
+
+            $data = json_decode($response->getBody()->getContents(), true);
+            return ['success' => true, 'data' => $data['data'] ?? $data['message'] ?? []];
+
+        } catch (RequestException $e) {
+            return ['success' => false, 'error' => $this->extractError($e)];
+        } catch (\Exception $e) {
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    // =========================================================
     // PUSH CUSTOMER TO ERPNext
     // =========================================================
     public function pushCustomer(Customer $customer): array
@@ -449,7 +497,7 @@ class ErpNextService
     {
         $pending = Transaction::where('erp_sync_status', 'pending')
             ->where('status', 'completed')
-            ->with(['items.product', 'customer'])
+            ->with(['items.product', 'customer', 'user'])
             ->latest()->get();
 
         $results = ['total' => $pending->count(), 'success' => 0, 'failed' => 0, 'errors' => []];

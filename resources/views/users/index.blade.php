@@ -7,9 +7,14 @@
         <h1 class="page-title"><i class="fas fa-users-cog text-blue" style="margin-right:8px"></i>Manajemen User</h1>
         <p class="page-subtitle">Kelola akun pengguna dan hak akses sistem</p>
     </div>
-    <a href="{{ route('users.create') }}" class="btn btn-primary">
-        <i class="fas fa-user-plus"></i> Tambah User
-    </a>
+    <div style="display:flex;gap:8px">
+        <button type="button" class="btn btn-outline" id="pullErpBtn" onclick="pullFromErp()">
+            <i class="fas fa-cloud-download-alt"></i> Tarik dari ERP HPY
+        </button>
+        <a href="{{ route('users.create') }}" class="btn btn-primary">
+            <i class="fas fa-user-plus"></i> Tambah User
+        </a>
+    </div>
 </div>
 
 {{-- Search & Filter --}}
@@ -77,6 +82,9 @@
                                     {{ $user->name }}
                                     @if($user->id === auth()->id())
                                         <span class="badge badge-blue" style="font-size:10px;margin-left:4px">Anda</span>
+                                    @endif
+                                    @if($user->erp_user_name)
+                                        <span class="badge badge-green" style="font-size:10px;margin-left:4px" title="Tertaut ke user ERP HPY: {{ $user->erp_user_name }}"><i class="fas fa-link" style="font-size:9px;margin-right:3px"></i>ERP</span>
                                     @endif
                                 </div>
                                 <div style="font-size:12px;color:var(--text3)">{{ $user->email }}</div>
@@ -187,6 +195,26 @@ async function toggleActive(userId, btn) {
         toast('Gagal mengubah status user.', 'error');
     }
     btn.disabled = false;
+}
+
+async function pullFromErp() {
+    const btn = document.getElementById('pullErpBtn');
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menarik...';
+    try {
+        const res = await api.post(`{{ route('users.pull-erp') }}`);
+        if (res.success) {
+            toast(res.message, 'success');
+            setTimeout(() => location.reload(), 2500);
+            return;
+        }
+        toast(res.error || 'Gagal menarik user dari ERP HPY.', 'error');
+    } catch(e) {
+        toast('Gagal menarik user dari ERP HPY. Periksa koneksi dan izin API key.', 'error');
+    }
+    btn.disabled = false;
+    btn.innerHTML = original;
 }
 
 function confirmDelete(userId, name) {

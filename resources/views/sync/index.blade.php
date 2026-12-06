@@ -112,6 +112,11 @@
                         <p style="font-size:12px;color:var(--text3);margin-top:4px;">Dipakai saat Pull Produk untuk mengambil harga dari HPY</p>
                     </div>
                 </div>
+                <div class="form-group">
+                    <label class="form-label">Field Kasir di POS Invoice <span style="font-weight:400;color:var(--text3)">(opsional)</span></label>
+                    <input type="text" name="erpnext_cashier_field" class="form-control" value="{{ $settings['erpnext_cashier_field'] ?? '' }}" placeholder="mis. custom_cashier">
+                    <p style="font-size:12px;color:var(--text3);margin-top:4px;">Nama field Link → User di POS Invoice HPY. Diisi user HPY milik kasir yang membuat transaksi. Jika kosong, kasir hanya dicatat di Remarks.</p>
+                </div>
                 <div style="display:flex;gap:8px">
                     <button type="button" class="btn btn-outline" onclick="testConnection()" id="testBtn">
                         <i class="fas fa-wifi"></i> Test Koneksi

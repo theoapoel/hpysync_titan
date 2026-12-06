@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Models\Role;
 use App\Models\RolePermission;
 use Illuminate\Http\Request;
+use App\Services\ErpNextService;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
@@ -118,6 +120,89 @@ class UserController extends Controller
             'is_active' => $user->is_active,
             'message'   => $user->is_active ? "{$user->name} diaktifkan." : "{$user->name} dinonaktifkan.",
         ]);
+    }
+
+    /**
+     * Tarik user dari ERP HPY. Dicocokkan lewat erp_user_name lalu email.
+     * User baru dibuat sebagai cashier dengan password acak (admin wajib
+     * mengatur password/PIN sebelum user bisa login). Password ERP tidak ditarik.
+     */
+    public function pullFromErp(ErpNextService $erp)
+    {
+        $pageSize = 100;
+        $start    = 0;
+        $now      = now();
+        $stats    = ['created' => 0, 'linked' => 0, 'updated' => 0, 'deactivated' => 0, 'skipped' => 0];
+
+        do {
+            $result = $erp->pullUsers($pageSize, $start);
+
+            if (!$result['success']) {
+                return response()->json([
+                    'success' => false,
+                    'error'   => 'Gagal menarik user dari ERP HPY: ' . ($result['error'] ?? 'Koneksi gagal.'),
+                ], 500);
+            }
+
+            $rows = $result['data'];
+
+            foreach ($rows as $row) {
+                $erpName = trim((string) ($row['name'] ?? ''));
+                $email   = strtolower(trim((string) ($row['email'] ?? '') ?: $erpName));
+                $enabled = (bool) ($row['enabled'] ?? false);
+
+                if ($erpName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $stats['skipped']++;
+                    continue;
+                }
+
+                $user = User::where('erp_user_name', $erpName)->first()
+                    ?? User::where('email', $email)->first();
+
+                if (!$user) {
+                    if (!$enabled) {
+                        $stats['skipped']++;
+                        continue;
+                    }
+
+                    User::create([
+                        'name'          => Str::limit($row['full_name'] ?? $email, 100, ''),
+                        'email'         => $email,
+                        'erp_user_name' => $erpName,
+                        'erp_last_sync' => $now,
+                        'password'      => Hash::make(Str::random(40)),
+                        'role'          => 'cashier',
+                        'pin'           => null,
+                        'is_active'     => true,
+                    ]);
+                    $stats['created']++;
+                    continue;
+                }
+
+                $data = ['erp_user_name' => $erpName, 'erp_last_sync' => $now];
+
+                // User yang dinonaktifkan di ERP ikut nonaktif di POS (kecuali akun sendiri).
+                // Sebaliknya tidak otomatis diaktifkan: admin POS mungkin sengaja menonaktifkannya.
+                if (!$enabled && $user->is_active && $user->id !== auth()->id()) {
+                    $data['is_active'] = false;
+                    $stats['deactivated']++;
+                }
+
+                $user->erp_user_name ? $stats['updated']++ : $stats['linked']++;
+                $user->update($data);
+            }
+
+            $start += $pageSize;
+        } while (count($rows) === $pageSize);
+
+        $message = "{$stats['created']} user baru, {$stats['linked']} user lokal ditautkan, "
+            . "{$stats['updated']} diperbarui, {$stats['deactivated']} dinonaktifkan.";
+
+        if ($stats['created'] > 0) {
+            $message .= ' Atur password/PIN user baru sebelum dipakai login.';
+        }
+
+        return response()->json(['success' => true, 'message' => $message, 'stats' => $stats]);
     }
 
     private function buildRolePermsForJs($roles): array
