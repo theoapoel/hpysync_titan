@@ -175,7 +175,14 @@ class ErpNextService
             $payload['selling_price_list'] = $priceList;
         }
 
-        if ($transaction->tax_amount > 0) {
+        // Pajak: pakai Sales Taxes and Charges Template dari POS Profile bila ada
+        // (misalnya PPN termasuk harga), supaya pajak terpisah di pembukuan.
+        $template = $this->getPosTaxTemplate($posProfile);
+
+        if ($template) {
+            $payload['taxes_and_charges'] = $template['name'];
+            $payload['taxes']             = $template['taxes'];
+        } elseif ($transaction->tax_amount > 0) {
             $payload['taxes'] = [[
                 'charge_type'  => 'Actual',
                 'account_head' => 'Tax Collected - ' . substr($company, 0, 5),
@@ -185,6 +192,63 @@ class ErpNextService
         }
 
         return $payload;
+    }
+
+    /**
+     * Ambil template pajak penjualan beserta barisnya.
+     * Sumber: setting 'erpnext_taxes_template', bila kosong dari POS Profile.
+     * Hasil di-cache 10 menit. Null bila tidak ada template atau gagal dibaca.
+     */
+    private function getPosTaxTemplate(?string $posProfile): ?array
+    {
+        $override = trim((string) \App\Models\Setting::get('erpnext_taxes_template', ''));
+        if ($override === '' && !$posProfile) {
+            return null;
+        }
+
+        $cacheKey = 'erp_pos_tax_template_' . md5($override . '|' . $posProfile);
+        $cached   = \Illuminate\Support\Facades\Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return $cached['name'] ? $cached : null;
+        }
+
+        try {
+            $name = $override;
+            if ($name === '') {
+                $resp = $this->client->get('/api/resource/POS Profile/' . rawurlencode($posProfile));
+                $data = json_decode($resp->getBody()->getContents(), true);
+                $name = $data['data']['taxes_and_charges'] ?? '';
+            }
+
+            $result = ['name' => null, 'taxes' => []];
+            if ($name) {
+                $resp = $this->client->get('/api/resource/Sales Taxes and Charges Template/' . rawurlencode($name));
+                $data = json_decode($resp->getBody()->getContents(), true);
+                $rows = $data['data']['taxes'] ?? [];
+
+                $taxes = array_map(fn ($t) => array_filter([
+                    'charge_type'            => $t['charge_type'] ?? 'On Net Total',
+                    'account_head'           => $t['account_head'] ?? null,
+                    'description'            => $t['description'] ?? ($t['account_head'] ?? 'Tax'),
+                    'rate'                   => (float) ($t['rate'] ?? 0),
+                    'included_in_print_rate' => (int) ($t['included_in_print_rate'] ?? 0),
+                    'cost_center'            => $t['cost_center'] ?? null,
+                    'row_id'                 => $t['row_id'] ?? null,
+                    'tax_amount'             => ($t['charge_type'] ?? '') === 'Actual' ? (float) ($t['tax_amount'] ?? 0) : null,
+                ], fn ($v) => $v !== null), $rows);
+
+                if ($taxes) {
+                    $result = ['name' => $name, 'taxes' => array_values($taxes)];
+                }
+            }
+
+            \Illuminate\Support\Facades\Cache::put($cacheKey, $result, 600);
+            return $result['name'] ? $result : null;
+
+        } catch (\Exception $e) {
+            Log::warning("Gagal membaca template pajak POS Profile '{$posProfile}': " . $e->getMessage());
+            return null;
+        }
     }
 
     private function mapPaymentMethod(string $method): string

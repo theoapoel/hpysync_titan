@@ -1,0 +1,75 @@
+# HPYSync (Mitra POS HPY) + MySQL
+# Pakai: salin .env.docker.example menjadi .env.docker, isi nilainya, lalu
+#   docker compose --env-file .env.docker up -d --build
+# Nama stack = nama folder. Satu folder = satu instalasi (1 POS Profile = 1 HPYSync).
+# Instalasi kedua: salin folder ini dengan nama lain, pakai .env.docker dan APP_PORT sendiri.
+
+services:
+  app:
+    build: .
+    image: hpysync:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8095}:80"
+    environment:
+      APP_NAME: "${APP_NAME:-HPYSync}"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: "${APP_URL:-http://localhost:8095}"
+      APP_KEY: "${APP_KEY:-}"
+      APP_TIMEZONE: "${APP_TIMEZONE:-Asia/Jakarta}"
+      APP_LOCALE: "${APP_LOCALE:-id}"
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: "${LOG_LEVEL:-warning}"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: "${DB_DATABASE:-hpysync}"
+      DB_USERNAME: "${DB_USERNAME:-hpysync}"
+      DB_PASSWORD: "${DB_PASSWORD:?isi DB_PASSWORD di .env.docker}"
+      SESSION_DRIVER: database
+      SESSION_LIFETIME: "${SESSION_LIFETIME:-480}"
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      FILESYSTEM_DISK: local
+      # Koneksi ke HPYERP. Nilai ini hanya nilai awal; yang berlaku adalah yang disimpan di menu Pengaturan.
+      ERPNEXT_URL: "${ERPNEXT_URL:-}"
+      ERPNEXT_API_KEY: "${ERPNEXT_API_KEY:-}"
+      ERPNEXT_API_SECRET: "${ERPNEXT_API_SECRET:-}"
+      ERPNEXT_COMPANY: "${ERPNEXT_COMPANY:-}"
+      ERPNEXT_POS_PROFILE: "${ERPNEXT_POS_PROFILE:-}"
+      SEED_DEMO: "${SEED_DEMO:-0}"
+      ADMIN_NAME: "${ADMIN_NAME:-Administrator}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ADMIN_PIN: "${ADMIN_PIN:-}"
+    volumes:
+      - storage:/var/www/html/storage
+      - product_images:/var/www/html/public/images/products
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: "${DB_DATABASE:-hpysync}"
+      MYSQL_USER: "${DB_USERNAME:-hpysync}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?isi DB_PASSWORD di .env.docker}"
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?isi DB_ROOT_PASSWORD di .env.docker}"
+      TZ: Asia/Jakarta
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  storage:
+  product_images:
+  dbdata:
