@@ -43,7 +43,7 @@ class UserController extends Controller
         $request->validate([
             'name'      => 'required|string|max:100',
             'email'     => 'required|email|max:150|unique:users,email',
-            'password'  => ['required', Password::min(8)],
+            'password'  => ['nullable', Password::min(8)],
             'role'      => 'required|exists:roles,name',
             'pin'       => 'nullable|digits:6',
             'is_active' => 'boolean',
@@ -52,7 +52,7 @@ class UserController extends Controller
         User::create([
             'name'      => $request->name,
             'email'     => $request->email,
-            'password'  => Hash::make($request->password),
+            'password'  => Hash::make($request->filled('password') ? $request->password : \Illuminate\Support\Str::random(32)),
             'role'      => $request->role,
             'pin'       => $request->filled('pin') ? $request->pin : null,
             'is_active' => $request->boolean('is_active', true),

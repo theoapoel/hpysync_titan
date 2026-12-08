@@ -37,9 +37,13 @@
 
                 <div class="grid-2">
                     <div class="form-group">
-                        <label class="form-label">Password <span style="color:var(--red)">*</span></label>
+                        <label class="form-label">Password Lokal <span style="color:var(--text3);font-weight:400">(opsional)</span></label>
                         <input type="password" name="password" class="form-control"
-                            placeholder="Min. 8 karakter" autocomplete="new-password">
+                            placeholder="Kosongkan — login pakai password ERP HPY" autocomplete="new-password">
+                        <p style="font-size:12px;color:var(--text3);margin-top:3px">
+                            <i class="fas fa-info-circle"></i>
+                            Login menggunakan password akun ERP HPY. Password ini hanya dipakai sebagai cadangan jika server ERP HPY tidak dapat dihubungi.
+                        </p>
                         @error('password')<p style="font-size:12px;color:var(--red);margin-top:4px">{{ $message }}</p>@enderror
                     </div>
                     <div class="form-group">

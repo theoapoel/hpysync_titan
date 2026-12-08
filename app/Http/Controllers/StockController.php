@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Category;
+use App\Models\ItemCategory;
 use App\Models\Product;
 use App\Models\ProductStock;
 use App\Models\Warehouse;
@@ -80,7 +80,7 @@ class StockController extends Controller
         foreach ($activeWarehouses as $warehouse) {
             $whLabel = $warehouse->warehouse_name ?: $warehouse->name;
 
-            $result = $this->erp->pullStockFromBin($warehouse->name);
+            $result = $this->erp->pullStockFromBin($warehouse->name, false);
 
             if (!$result['success']) {
                 $log[] = [
@@ -163,7 +163,8 @@ class StockController extends Controller
         $bins    = $result['data'];
         $updated = 0;
         $skipped = 0;
-        $writeError = null;
+        $writeError  = null;
+        $updatedIds  = [];
 
         foreach ($bins as $bin) {
             // Cocokkan bin.item_code dengan products.erp_item_code
@@ -188,6 +189,7 @@ class StockController extends Controller
                     $product->update(['stock' => $qty]);
                 }
 
+                $updatedIds[] = $product->id;
                 $updated++;
             } catch (\Exception $e) {
                 $writeError = $e->getMessage();
@@ -204,6 +206,11 @@ class StockController extends Controller
             ]);
         }
 
+        // Hapus baris stok lama yang tidak ada di ERP (sudah tidak relevan)
+        $removed = ProductStock::where('warehouse_id', $warehouse->id)
+            ->whereNotIn('product_id', $updatedIds)
+            ->delete();
+
         // Verifikasi: hitung baris yang tersimpan
         $savedRows = ProductStock::where('warehouse_id', $warehouse->id)->count();
 
@@ -215,6 +222,7 @@ class StockController extends Controller
             'bin_count'  => count($bins),
             'updated'    => $updated,
             'skipped'    => $skipped,
+            'removed'    => $removed,
             'db_rows'    => $savedRows,
         ]);
     }
@@ -315,7 +323,7 @@ class StockController extends Controller
 
         $selectedWarehouse = $warehouses->firstWhere('id', $selectedWarehouseId);
 
-        $query = ProductStock::with(['product.category'])
+        $query = ProductStock::with(['product.category', 'product.itemCategory'])
             ->where('warehouse_id', $selectedWarehouseId)
             ->whereHas('product', fn($q) => $q->where('is_active', true)->where('track_stock', true));
 
@@ -327,8 +335,8 @@ class StockController extends Controller
             });
         }
 
-        if ($request->category_id) {
-            $query->whereHas('product', fn($q) => $q->where('category_id', $request->category_id));
+        if ($request->item_category_id) {
+            $query->whereHas('product', fn($q) => $q->where('item_category_id', $request->item_category_id));
         }
 
         if ($request->status === 'empty') {
@@ -358,10 +366,10 @@ class StockController extends Controller
             ->count();
         $totalSafe     = $totalProducts - $totalEmpty - $totalLow;
 
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $itemCategories = ItemCategory::active()->orderBy('name')->get();
 
         return view('stock.index', compact(
-            'stocks', 'categories', 'warehouses', 'selectedWarehouse', 'selectedWarehouseId',
+            'stocks', 'itemCategories', 'warehouses', 'selectedWarehouse', 'selectedWarehouseId',
             'totalProducts', 'totalEmpty', 'totalLow', 'totalSafe'
         ));
     }

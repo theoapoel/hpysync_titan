@@ -31,6 +31,8 @@ Pemeriksaan kesehatan: `GET /up` harus menjawab 200.
 | `DB_PASSWORD`, `DB_ROOT_PASSWORD` | Wajib diisi |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_PIN` | Admin pertama. Setelah admin dibuat, kosongkan lagi di `.env.docker` |
 | `SEED_DEMO` | `1` untuk data contoh bawaan (user admin@larapos.com dst.). Jangan dipakai untuk toko sungguhan |
+| `ENABLE_SCHEDULER` | `1` untuk menjalankan penjadwal Laravel di container: auto sync stok per jam (bila diaktifkan di menu Sync), rekonsiliasi customer, backup database harian. Bawaan `0` |
+| `BACKUP_DISK` | Tujuan backup harian. Bawaan `local` (volume storage). `google` memerlukan kredensial Google Drive |
 | `ERPNEXT_*` | Nilai awal koneksi ke HPYERP. Yang berlaku adalah isi menu Pengaturan di HPYSync |
 
 ## Di belakang reverse proxy (HTTPS)

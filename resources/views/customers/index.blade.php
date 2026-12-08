@@ -26,15 +26,16 @@
                 <td class="money text-blue">Rp {{ number_format($c->total_purchase,0,',','.') }}</td>
                 <td>
                     @if($c->erp_customer_name)
-                        <span class="badge badge-green">✓ Synced</span>
+                        <span class="badge badge-green" title="{{ $c->erp_customer_name }}">✓ Synced</span>
                     @else
                         <span class="badge badge-gray">Local</span>
                     @endif
                 </td>
-                <td>
+                <td style="display:flex;gap:6px">
                     @if(!$c->erp_customer_name)
                     <button class="btn btn-ghost btn-sm" onclick="pushCustomer({{ $c->id }},this)"><i class="fas fa-upload"></i> Push ERP</button>
                     @endif
+                    <button class="btn btn-ghost btn-sm" title="Cek & betulkan mapping ke HPY" onclick="reconcileCustomer({{ $c->id }},this)"><i class="fas fa-rotate"></i> Sinkron ERP</button>
                 </td>
             </tr>
             @empty
@@ -48,7 +49,7 @@
     <div class="pagination-wrap">
         <div class="pagination-info">
             Menampilkan {{ $customers->firstItem() }}–{{ $customers->lastItem() }}
-            dari <strong>{{ $customers->total() }}</strong> produk
+            dari <strong>{{ $customers->total() }}</strong> customer
         </div>
         <ul class="pagination">
             <li class="{{ $customers->onFirstPage() ? 'disabled' : '' }}">
@@ -106,6 +107,17 @@ async function pushCustomer(id, btn) {
     toast(data.success ? 'Berhasil push ke HPY: '+data.docname : 'Gagal: '+data.error, data.success?'success':'error');
     if (data.success) setTimeout(()=>location.reload(),1000);
     else { btn.innerHTML='<i class="fas fa-upload"></i> Push ERP'; btn.disabled=false; }
+}
+
+async function reconcileCustomer(id, btn) {
+    const orig = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner" style="border-color:rgba(0,0,0,.2);border-top-color:var(--blue)"></span>';
+    btn.disabled = true;
+    const resp = await fetch(`{{ url('sync/reconcile-customer') }}/${id}`, {method:'POST',headers:{'X-CSRF-TOKEN':'{{ csrf_token() }}','Accept':'application/json'}});
+    const data = await resp.json();
+    const msg = {synced:'Mapping sudah benar',fixed:'Mapping diperbaiki →',linked:'Dipetakan ke HPY →',pushed:'Dibuat di HPY →'};
+    if (data.success) { toast((msg[data.status]||'Selesai')+(data.docname?' '+data.docname:''),'success'); setTimeout(()=>location.reload(),1000); }
+    else { toast('Gagal: '+(data.error||'tidak ada customer HPY yang cocok — cek manual'),'error'); btn.innerHTML=orig; btn.disabled=false; }
 }
 </script>
 @endpush

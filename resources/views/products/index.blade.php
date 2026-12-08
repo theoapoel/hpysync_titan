@@ -3,20 +3,7 @@
 @section('title','Produk')
 @push('styles')
 <style>
-    .pagination-wrap { padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
-    .pagination-info { font-size: 13px; color: var(--text3); }
-    .pagination { display: flex; align-items: center; gap: 4px; list-style: none; }
-    .pagination li a, .pagination li span {
-        display: flex; align-items: center; justify-content: center;
-        min-width: 36px; height: 36px; border-radius: 8px; padding: 0 10px;
-        font-size: 13px; font-weight: 600; text-decoration: none;
-        color: var(--text2); border: 1px solid var(--border);
-        background: var(--surface); transition: all .2s; gap: 5px;
-    }
-    .pagination li a:hover { background: var(--blue-light); color: var(--blue); border-color: var(--blue); }
-    .pagination li.active span { background: var(--blue); color: #fff; border-color: var(--blue); }
-    .pagination li.disabled span { opacity: .4; cursor: not-allowed; }
-</style>
+    </style>
 @endpush
 
 @section('content')
@@ -29,21 +16,26 @@
         <form method="GET" style="display:flex;gap:10px;flex:1">
             <input type="text" name="search" class="form-control" placeholder="Cari produk..." value="{{ request('search') }}" style="max-width:280px">
             <select name="category_id" class="form-control form-select" style="max-width:160px">
-                <option value="">Semua Kategori</option>
+                <option value="">Semua Item Group</option>
                 @foreach($categories as $cat)<option value="{{ $cat->id }}" {{ request('category_id')==$cat->id?'selected':'' }}>{{ $cat->name }}</option>@endforeach
+            </select>
+            <select name="item_category_id" class="form-control form-select" style="max-width:160px">
+                <option value="">Semua Kategori</option>
+                @foreach($itemCategories as $cat)<option value="{{ $cat->id }}" {{ request('item_category_id')==$cat->id?'selected':'' }}>{{ $cat->name }}</option>@endforeach
             </select>
             <button type="submit" class="btn btn-outline"><i class="fas fa-search"></i> Cari</button>
         </form>
     </div>
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Produk</th><th>SKU</th><th>Kategori</th><th>Harga</th><th>Stok</th><th>Status Sync</th><th>Aktif</th><th>Aksi</th></tr></thead>
+            <thead><tr><th>Produk</th><th>SKU</th><th>Item Group</th><th>Kategori</th><th>Harga</th><th>Stok</th><th>Status Sync</th><th>Aktif</th><th>Aksi</th></tr></thead>
             <tbody>
             @forelse($products as $p)
             <tr>
                 <td class="font-medium">{{ $p->name }}</td>
                 <td class="text-sm text-muted font-medium">{{ $p->sku }}</td>
                 <td>{{ $p->category?->name ?? '-' }}</td>
+                <td>{{ $p->itemCategory?->name ?? '-' }}</td>
                 <td class="money text-blue">Rp {{ number_format($p->price,0,',','.') }}</td>
                 <td><span class="{{ $p->isLowStock() ? 'text-red font-bold' : '' }}">{{ $p->track_stock ? $p->stock.' '.$p->unit : '∞' }}</span></td>
                 <td>
@@ -59,7 +51,7 @@
                 </td>
             </tr>
             @empty
-            <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text3)">Belum ada produk</td></tr>
+            <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text3)">Belum ada produk</td></tr>
             @endforelse
             </tbody>
         </table>

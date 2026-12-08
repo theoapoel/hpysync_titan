@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 
 class UpdateController extends Controller
 {
-    private const GITHUB_REPO   = 'theoapoel/mitra-pos-hpy';
-    private const GITHUB_BRANCH = 'master';
+    private const GITHUB_REPO   = 'hpySolution/hpy-pos';
+    private const GITHUB_BRANCH = 'main';
 
     public function index()
     {
@@ -25,7 +25,7 @@ class UpdateController extends Controller
                 'https://api.github.com/repos/' . self::GITHUB_REPO . '/commits/' . self::GITHUB_BRANCH,
                 [
                     'headers' => [
-                        'User-Agent'    => 'MitraPOS/1.0',
+                        'User-Agent'    => 'HPYSync-POS/1.0',
                         'Accept'        => 'application/vnd.github.v3+json',
                         'Authorization' => 'Bearer ' . $request->github_token,
                     ],
@@ -68,6 +68,26 @@ class UpdateController extends Controller
         }
     }
 
+    private function findGit(): string
+    {
+        // Cek apakah 'git' tersedia di PATH proses Apache saat ini
+        exec('git --version 2>&1', $out, $code);
+        if ($code === 0) return 'git';
+
+        // Fallback: lokasi instalasi umum Git for Windows
+        $candidates = [
+            'C:\\Program Files\\Git\\cmd\\git.exe',
+            'C:\\Program Files\\Git\\bin\\git.exe',
+            'C:\\Program Files (x86)\\Git\\cmd\\git.exe',
+            'C:\\Program Files (x86)\\Git\\bin\\git.exe',
+        ];
+        foreach ($candidates as $path) {
+            if (file_exists($path)) return '"' . $path . '"';
+        }
+
+        return 'git';
+    }
+
     public function run(Request $request)
     {
         $request->validate([
@@ -76,12 +96,21 @@ class UpdateController extends Controller
 
         $log     = [];
         $base    = base_path();
+        $safeDir = str_replace('\\', '/', $base);
         $pullUrl = 'https://' . $request->github_token . '@github.com/' . self::GITHUB_REPO . '.git';
+        $git     = $this->findGit();
 
-        // 1. git pull
+        // Tulis safe.directory ke global git config — lebih reliable dari flag -c
+        // karena git spawn subprocess (remote helper) yang tidak mewarisi -c flag.
+        exec($git . ' config --global --add safe.directory ' . escapeshellarg($safeDir) . ' 2>&1');
+        // Tambahkan juga versi backslash (Windows path) sebagai fallback
+        exec($git . ' config --global --add safe.directory ' . escapeshellarg($base) . ' 2>&1');
+
         $log[] = '▶ git pull ' . self::GITHUB_BRANCH;
         exec(
-            'git -C ' . escapeshellarg($base) . ' pull ' . escapeshellarg($pullUrl) . ' ' . self::GITHUB_BRANCH . ' 2>&1',
+            $git . ' -C ' . escapeshellarg($base)
+            . ' -c safe.directory=' . escapeshellarg($safeDir)
+            . ' pull ' . escapeshellarg($pullUrl) . ' ' . self::GITHUB_BRANCH . ' 2>&1',
             $pullOut,
             $code
         );
@@ -91,28 +120,11 @@ class UpdateController extends Controller
             return response()->json(['success' => false, 'error' => 'git pull gagal.', 'log' => $log]);
         }
 
-        // 2. composer install
-        $log[] = '';
-        $log[] = '▶ composer install --no-dev --optimize-autoloader';
-        exec(
-            'composer install --no-dev --optimize-autoloader --working-dir=' . escapeshellarg($base) . ' 2>&1',
-            $composerOut
-        );
-        foreach ($composerOut as $line) $log[] = $line;
-
-        // 3. migrate
         $log[] = '';
         $log[] = '▶ php artisan migrate --force';
         exec(PHP_BINARY . ' ' . escapeshellarg($base . '/artisan') . ' migrate --force 2>&1', $migrateOut);
         foreach ($migrateOut as $line) $log[] = $line;
 
-        // 4. npm run build
-        $log[] = '';
-        $log[] = '▶ npm run build';
-        exec('npm --prefix ' . escapeshellarg($base) . ' run build 2>&1', $npmOut);
-        foreach ($npmOut as $line) $log[] = $line;
-
-        // 5. clear caches
         $log[] = '';
         $log[] = '▶ cache:clear / config:clear / view:clear / route:clear';
         foreach (['cache:clear', 'config:clear', 'view:clear', 'route:clear'] as $cmd) {
@@ -148,8 +160,10 @@ class UpdateController extends Controller
             $sha = $head;
         }
 
-        $logOut = [];
-        exec('git -C ' . escapeshellarg($base) . ' log -1 --format="%ci|||%s" HEAD 2>&1', $logOut);
+        $logOut  = [];
+        $safeDir = str_replace('\\', '/', $base);
+        $git     = $this->findGit();
+        exec($git . ' -C ' . escapeshellarg($base) . ' -c safe.directory=' . escapeshellarg($safeDir) . ' log -1 --format="%ci|||%s" HEAD 2>&1', $logOut);
         $date = $message = '';
         if (!empty($logOut[0]) && str_contains($logOut[0], '|||')) {
             [$date, $message] = explode('|||', $logOut[0], 2);

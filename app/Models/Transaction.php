@@ -13,21 +13,33 @@ class Transaction extends Model
 
     protected $fillable = [
         'invoice_no', 'user_id', 'customer_id', 'status',
-        'subtotal', 'discount_amount', 'discount_percent', 'tax_amount',
+        'subtotal', 'discount_amount', 'discount_percent', 'coupon_code', 'coupon_discount', 'tax_amount',
         'total', 'paid_amount', 'change_amount', 'payment_method',
-        'payment_details', 'notes', 'pos_class', 'erp_pos_invoice', 'erp_synced_at',
+        'payment_details', 'notes', 'pos_class',
+        'order_type', 'delivery_platform', 'table_number',
+        'service_charge_pct', 'service_charge_amount',
+        'pb1_pct', 'pb1_amount',
+        'shipping_charge',
+        'idempotency_key',
+        'erp_pos_invoice', 'erp_synced_at',
         'erp_sync_status', 'erp_sync_error',
     ];
 
     protected $casts = [
-        'payment_details' => 'array',
-        'erp_synced_at' => 'datetime',
-        'subtotal' => 'decimal:2',
-        'discount_amount' => 'decimal:2',
-        'tax_amount' => 'decimal:2',
-        'total' => 'decimal:2',
-        'paid_amount' => 'decimal:2',
-        'change_amount' => 'decimal:2',
+        'payment_details'       => 'array',
+        'erp_synced_at'         => 'datetime',
+        'subtotal'              => 'decimal:2',
+        'discount_amount'       => 'decimal:2',
+        'coupon_discount'       => 'decimal:2',
+        'tax_amount'            => 'decimal:2',
+        'total'                 => 'decimal:2',
+        'paid_amount'           => 'decimal:2',
+        'change_amount'         => 'decimal:2',
+        'service_charge_pct'    => 'decimal:2',
+        'service_charge_amount' => 'decimal:2',
+        'pb1_pct'               => 'decimal:2',
+        'pb1_amount'            => 'decimal:2',
+        'shipping_charge'       => 'decimal:2',
     ];
 
     public function items(): HasMany

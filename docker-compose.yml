@@ -35,6 +35,10 @@ services:
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
       FILESYSTEM_DISK: local
+      DB_DUMP_BINARY_PATH: /usr/bin
+      # 1 = jalankan penjadwal Laravel (auto sync stok per jam, rekonsiliasi customer, backup harian).
+      ENABLE_SCHEDULER: "${ENABLE_SCHEDULER:-0}"
+      BACKUP_DISK: "${BACKUP_DISK:-local}"
       # Koneksi ke HPYERP. Nilai ini hanya nilai awal; yang berlaku adalah yang disimpan di menu Pengaturan.
       ERPNEXT_URL: "${ERPNEXT_URL:-}"
       ERPNEXT_API_KEY: "${ERPNEXT_API_KEY:-}"

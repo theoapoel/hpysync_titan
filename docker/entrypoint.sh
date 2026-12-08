@@ -64,5 +64,11 @@ php artisan route:cache
 php artisan view:cache
 chown -R www-data:www-data storage bootstrap/cache
 
+# Penjadwal Laravel (pengganti Task Scheduler/cron), hanya bila diminta.
+if [ "${ENABLE_SCHEDULER:-0}" = "1" ]; then
+    su www-data -s /bin/sh -c 'php artisan schedule:work >> storage/logs/scheduler.log 2>&1' &
+    echo "[hpysync] Penjadwal Laravel dijalankan."
+fi
+
 echo "[hpysync] Siap."
 exec "$@"

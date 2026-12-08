@@ -1,7 +1,7 @@
-# Mitra POS HPY
+# Resto POS HPY
 
 > Sistem kasir modern berbasis **Laravel 11**, database MySQL/MariaDB, UI Blade + Vite,
-> dilengkapi sinkronisasi penuh ke **ERP HPY (HPY)**.
+> dilengkapi sinkronisasi penuh ke **ERP HPY**.
 
 ---
 
@@ -10,7 +10,7 @@
 1. [Persyaratan Sistem](#persyaratan-sistem)
 2. [Langkah Instalasi](#langkah-instalasi)
 3. [Login Pertama Kali](#login-pertama-kali)
-4. [Konfigurasi ERPNext](#konfigurasi-erpnext)
+4. [Konfigurasi ERP HPY](#konfigurasi-erp-hpy)
 5. [Fitur-Fitur Utama](#fitur-fitur-utama)
 6. [Struktur Project](#struktur-project)
 7. [Perintah Berguna](#perintah-berguna)
@@ -39,11 +39,11 @@ php-zip       php-pdo  php-mysql php-fileinfo
 
 ## Langkah Instalasi
 
-### Langkah 1 — Clone / Ekstrak Project
+### Langkah 1 — Clone Project
 
 ```bash
-git clone <repo-url> mitra-pos-hpy
-cd mitra-pos-hpy
+git clone https://github.com/theoapoel/resto-pos.git
+cd resto-pos
 ```
 
 ---
@@ -77,7 +77,7 @@ php artisan key:generate
 
 ```sql
 -- Login ke MySQL/MariaDB, lalu jalankan:
-CREATE DATABASE mitra_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE resto_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 ---
@@ -87,13 +87,13 @@ CREATE DATABASE mitra_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 Buka file `.env`, sesuaikan bagian ini:
 
 ```env
-APP_NAME="Mitra POS HPY"
+APP_NAME="Resto POS HPY"
 APP_URL=http://localhost:8000
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=mitra_pos
+DB_DATABASE=resto_pos
 DB_USERNAME=root
 DB_PASSWORD=
 ```
@@ -143,7 +143,7 @@ npm run dev
 
 ```bash
 # Jika menggunakan XAMPP: akses langsung lewat Apache
-http://localhost/mitra-pos-hpy/public
+http://localhost/resto-pos/public
 
 # Atau jalankan standalone:
 php artisan serve
@@ -166,53 +166,59 @@ php artisan serve
 
 ---
 
-## Konfigurasi ERPNext
+## Konfigurasi ERP HPY
 
-### Di Sisi ERPNext (lakukan dulu):
+### Di Sisi ERP HPY (lakukan dulu):
 
 **1. Buat API Key:**
 ```
-ERPNext → Settings → My Settings → API Access
+ERP HPY → Settings → My Settings → API Access
 → Klik "Generate Keys"
 → Salin API Key dan API Secret
 ```
 
 **2. Buat POS Profile:**
 ```
-ERPNext → Point of Sale → POS Profile → New
-→ Isi nama, company, warehouse, payment methods
+ERP HPY → Point of Sale → POS Profile → New
+→ Isi nama, company, warehouse
+→ Tambahkan payment methods (Cash, QRIS, dll.)
+→ Tambahkan kasir di tab "Applicable for Users"
 → Simpan
 ```
 
-**3. Buat Customer "Walk-in Customer"** (jika belum ada):
-```
-ERPNext → Selling → Customer → New
-→ Customer Name: "Walk-in Customer"
-→ Simpan
-```
+**3. Pastikan Walk-in Customer tersedia** di ERP HPY untuk transaksi tanpa customer terdaftar.
 
-**4. Pastikan item ada di ERPNext** dengan `is_sales_item = Yes`
+**4. Pastikan item ada di ERP HPY** dengan `is_sales_item = Yes`
 
 ---
 
-### Di Sisi Mitra POS:
+### Di Sisi Resto POS:
 
-Buka menu **Sync ERPNext** → isi form konfigurasi:
+Buka menu **Sync HPY** → halaman dibagi 3 bagian:
 
+**Konfigurasi HPY** (kolom kiri):
 ```
-ERPNext URL  : http://your-erpnext-domain.com
+HPY URL      : http://your-hpy-domain.com
 API Key      : (dari langkah di atas)
 API Secret   : (dari langkah di atas)
-Company      : Nama perusahaan di ERPNext
+Company      : Nama perusahaan di ERP HPY
 POS Profile  : Nama POS Profile yang sudah dibuat
+Naming Series: ACC-PSINV-.YYYY.- (sesuaikan jika perlu)
 ```
 
-Klik **"Test Koneksi"** → harus muncul status **"Terhubung"**
+Klik **"Test"** → harus muncul status **"Terhubung"**, lalu klik **"Simpan"**.
 
-Klik **"Simpan"**, lalu:
-- **"Pull Produk"** → import semua item dari ERPNext
-- **"Pull Customer"** → import semua customer dari ERPNext
-- **"Sync Pending"** → kirim transaksi yang belum tersync
+**Sales Taxes & Charges** (kolom kanan):
+- Pajak Produk: isi Account Head jika pajak diatur per item
+- Service Charge & PB1: isi Account Head dan Charge Type sesuai Chart of Accounts ERP HPY
+- Kosongkan jika pajak sudah diatur di POS Profile
+
+**Aksi Sinkronisasi** (bawah):
+- **Pull Payment Methods** → ambil metode bayar dari POS Profile, set walk-in customer otomatis
+- **Pull Produk** → import semua item dari ERP HPY ke lokal
+- **Pull User dari POS Profile** → import kasir dari tab "Applicable for Users"
+- **Pull Harga Delivery** → ambil harga GoFood/GrabFood/ShopeeFood dari price list
+- **Sync Pending** → kirim transaksi yang belum tersync ke ERP HPY sebagai POS Invoice
 
 ---
 
@@ -225,10 +231,13 @@ Klik **"Simpan"**, lalu:
 - Manajemen keranjang (tambah/kurang/hapus item)
 - Diskon nominal (Rp) dan persentase (%)
 - Kalkulasi pajak per produk
-- 4 metode pembayaran: Tunai / Kartu / Transfer / QRIS
+- Metode pembayaran dinamis dari POS Profile ERP HPY
+- Service Charge & PB1 otomatis untuk order Dine In
+- Harga delivery khusus untuk GoFood / GrabFood / ShopeeFood
 - Hitung kembalian otomatis, tombol nominal cepat
 - Pilih / tambah customer
 - Struk digital dan cetak struk thermal
+- Nama POS Profile ditampilkan di topbar
 
 ### Dashboard
 - Statistik penjualan hari ini
@@ -243,12 +252,12 @@ Klik **"Simpan"**, lalu:
 - Kategori dengan warna dan icon
 - Barcode support
 - Pajak per produk
-- Sinkronisasi gambar produk dari HPYERP
+- Sinkronisasi gambar produk dari ERP HPY
 
 ### Manajemen Customer
 - CRUD customer
 - Tracking total pembelian
-- Push customer ke HPYERP
+- Push customer ke ERP HPY
 
 ### Riwayat Transaksi
 - Filter tanggal, status, metode bayar
@@ -256,11 +265,55 @@ Klik **"Simpan"**, lalu:
 - Cetak ulang struk
 - Batalkan transaksi — stok otomatis dikembalikan (admin/manager)
 
+### Delivery Order
+- Buat DO dengan tanggal pembuatan dan multi tujuan pengiriman
+- Tanggal & jam pengiriman per tujuan (format 24 jam)
+- Alokasi item per tujuan pengiriman dengan validasi qty
+- Status: `draft` → `confirmed` → (cancel)
+- Sinkronisasi ke ERP HPY sebagai Sales Order
+
+**Payment Delivery Order:**
+- Catat DP / lunas sebelum order diproses
+- Metode pembayaran dinamis dari **Mode of Payment ERP HPY** (hanya yang enabled)
+- Status pembayaran per DO: `unpaid` / `partial` / `paid`
+- Sinkronisasi ke ERP HPY sebagai Payment Entry (linked ke Sales Order)
+- Auto-sync payment saat order dikonfirmasi jika SO sudah ada
+
+**Jadwal Produksi:**
+- Set tanggal & jam kapan order masuk antrian dapur
+- Picker waktu 24 jam (jam 00–23, menit per 5 menit)
+- Auto-aktivasi ke Kitchen Monitor saat jadwal tiba (via poll endpoint)
+- Kolom jadwal tampil di list Delivery Order
+
+**Print Slip (2 lembar, 80mm thermal):**
+- **Slip Gudang** — nomor order besar, nama & telepon customer, daftar item + qty, semua tujuan pengiriman
+- **Slip QC** — QR code (berisi nomor order), nomor ID 6 digit, nama & telepon customer, daftar item, tujuan pengiriman
+- QR code di-generate server-side (offline, tidak perlu internet)
+- Auto-print saat tab dibuka
+
+### Kitchen Monitor (Kanban Dapur)
+- Tiga kolom: **Antrian** → **Diproses** → **Siap Kirim**
+- Menampilkan Delivery Order dan Permintaan FG (Stock Request) dalam satu papan
+- Auto-refresh setiap 30 detik dengan notifikasi suara
+- Auto-aktivasi order terjadwal saat waktu produksi tiba
+- **Kalender Produksi**: tampilan grid bulanan, klik tanggal untuk melihat order yang dijadwalkan
+
+### Permintaan FG (Stock Request)
+- Buat permintaan bahan/produk jadi ke dapur
+- Status: `draft` → `submitted` → (cancel)
+- Kitchen status: `requested` → `preparing` → `done`
+- Sinkronisasi ke ERP HPY sebagai Material Request
+
+### Rekap Order
+- Agregasi item dari Delivery Order (filter by tanggal kirim) dan Stock Request (filter by needed date)
+- Merge by item code / SKU produk
+
 ### Multi-Warehouse & Stock Transfer
-- Manajemen beberapa gudang (pemetaan 1:1 ke ERPNext Warehouse)
+- Manajemen beberapa gudang (pemetaan 1:1 ke ERP HPY Warehouse)
 - Transfer stok antar gudang dengan status lokal (`pending` / `submitted` / `cancelled`)
-- Sinkronisasi ke ERPNext Warehouse Transfer document
-- Soft-delete untuk audit trail
+- Sinkronisasi ke ERP HPY Warehouse Transfer document
+- Cetak Surat Jalan (standalone, 80mm thermal)
+- Laporan Transfer Barang dengan agregasi per item
 
 ### Stock Opname
 - Buat sesi stock opname per gudang
@@ -269,22 +322,23 @@ Klik **"Simpan"**, lalu:
 - Batalkan opname yang belum disubmit
 - Riwayat opname lengkap
 
-### Stok per Gudang (ProductStock)
-- Tracking stok per produk per gudang
-- Sync dari ERPNext Bin (stok aktual ERPHPY)
-- Sync per-warehouse on demand
+### Delivery Notes
+- Kelola pengiriman per shipment Delivery Order
+- Cetak resi pengiriman (80mm thermal)
+- Sinkronisasi ke ERP HPY sebagai Delivery Note
 
-### Sinkronisasi ERPHPY
+### Sinkronisasi ERP HPY
 - Test koneksi real-time
-- Pull produk & customer dari ERPHPY
+- Pull produk, user kasir, payment methods, harga delivery dari ERP HPY
+- Pull Mode of Payment (hanya yang enabled) untuk dropdown payment DO
 - Push transaksi sebagai POS Invoice (auto-submit)
 - Retry transaksi gagal
 - Log sinkronisasi lengkap
 - Badge notifikasi pending sync
 
 ### Manajemen Pengguna & Hak Akses
-- CRUD user dengan role: `admin`, `manager`, `kasir`
-- Matriks permission per modul: `dashboard`, `pos`, `transactions`, `products`, `customers`, `stock_transfer`, `stock`, `sync`
+- CRUD user dengan role: `admin`, `manager`, `kasir`, `dapur`
+- Matriks permission per modul: `dashboard`, `pos`, `transactions`, `products`, `customers`, `stock_transfer`, `stock`, `delivery`, `kitchen`, `stock_request`, `rekap_order`, `sync`
 - Permission di-cache per role (300 detik)
 - Login dengan PIN untuk sesi kasir
 
@@ -293,18 +347,25 @@ Klik **"Simpan"**, lalu:
 ## Struktur Project
 
 ```
-mitra-pos-hpy/
+resto-pos/
 ├── app/
 │   ├── Http/Controllers/
-│   │   ├── DashboardController.php       ← Dashboard & statistik
-│   │   ├── PosController.php             ← Kasir & checkout
-│   │   ├── ProductController.php         ← CRUD produk
-│   │   ├── CustomerController.php        ← CRUD customer
-│   │   ├── TransactionController.php     ← Riwayat transaksi
-│   │   ├── StockTransferController.php   ← Transfer stok antar gudang
-│   │   ├── StockController.php           ← Stok per gudang & sync Bin
-│   │   ├── StockOpnameController.php     ← Stock opname
-│   │   ├── ErpSyncController.php         ← Sinkronisasi ERPHPY
+│   │   ├── DashboardController.php           ← Dashboard & statistik
+│   │   ├── PosController.php                 ← Kasir & checkout
+│   │   ├── ProductController.php             ← CRUD produk
+│   │   ├── CustomerController.php            ← CRUD customer
+│   │   ├── TransactionController.php         ← Riwayat transaksi
+│   │   ├── DeliveryOrderController.php       ← Delivery Order (buat, konfirmasi, jadwal, print)
+│   │   ├── DeliveryOrderPaymentController.php← Payment per Delivery Order
+│   │   ├── DeliveryNoteController.php        ← Delivery Note & print resi
+│   │   ├── KitchenController.php             ← Kitchen Monitor kanban + kalender
+│   │   ├── StockRequestController.php        ← Permintaan FG
+│   │   ├── RekapOrderController.php          ← Rekap Order agregasi
+│   │   ├── StockTransferController.php       ← Transfer stok antar gudang
+│   │   ├── StockTransferReportController.php ← Laporan transfer
+│   │   ├── StockController.php               ← Stok per gudang & sync Bin
+│   │   ├── StockOpnameController.php         ← Stock opname
+│   │   ├── ErpSyncController.php             ← Sinkronisasi ERP HPY
 │   │   ├── UserController.php
 │   │   ├── PermissionController.php
 │   │   ├── RoleController.php
@@ -315,11 +376,16 @@ mitra-pos-hpy/
 │   ├── Models/
 │   │   ├── User.php
 │   │   ├── Product.php
-│   │   ├── ProductStock.php              ← Stok per produk per gudang
+│   │   ├── ProductStock.php                  ← Stok per produk per gudang
 │   │   ├── Category.php
 │   │   ├── Customer.php
 │   │   ├── Transaction.php
 │   │   ├── TransactionItem.php
+│   │   ├── DeliveryOrder.php                 ← DO dengan payment status & jadwal produksi
+│   │   ├── DeliveryOrderItem.php
+│   │   ├── DeliveryOrderPayment.php          ← Payment per DO (sync ke ERP Payment Entry)
+│   │   ├── DeliveryShipment.php              ← Tujuan pengiriman + tanggal & jam kirim
+│   │   ├── StockRequest.php
 │   │   ├── StockTransfer.php
 │   │   ├── StockOpname.php
 │   │   ├── StockOpnameItem.php
@@ -328,14 +394,20 @@ mitra-pos-hpy/
 │   │   ├── ErpSyncLog.php
 │   │   └── Setting.php
 │   └── Services/
-│       └── ERPNextService.php            ← Semua API call ke ERP HPY (Guzzle)
-├── database/
-│   ├── migrations/                       ← 19 file migrasi
-│   └── seeders/
-│       └── DatabaseSeeder.php
+│       └── ErpNextService.php                ← Semua API call ke ERP HPY (Guzzle)
+├── database/migrations/
 ├── resources/views/
 │   ├── layouts/app.blade.php
 │   ├── pos/
+│   ├── delivery-orders/
+│   │   ├── index.blade.php
+│   │   ├── create.blade.php
+│   │   ├── show.blade.php                    ← Payment, jadwal produksi, shipment detail
+│   │   └── print-slip.blade.php              ← 2 slip thermal: Gudang + QC (dengan QR code)
+│   ├── kitchen/
+│   │   ├── index.blade.php                   ← Kanban 3 kolom
+│   │   └── calendar.blade.php                ← Kalender produksi bulanan
+│   ├── delivery-notes/
 │   ├── products/
 │   ├── customers/
 │   ├── transactions/
@@ -359,7 +431,7 @@ mitra-pos-hpy/
 # Reset database & isi ulang data demo
 php artisan migrate:fresh --seed
 
-# Bersihkan semua cache
+# Bersihkan semua cache (termasuk cache Mode of Payment ERP)
 php artisan cache:clear && php artisan config:clear && php artisan route:clear
 
 # Lihat semua route
@@ -400,7 +472,7 @@ php artisan storage:link
 ```
 
 ### ERP HPY: `401 Unauthorized`
-- Pastikan API Key dan Secret benar di menu Settings
+- Pastikan API Key dan Secret benar di menu Sync HPY → Konfigurasi HPY
 - User ERP HPY harus punya role System Manager atau Sales User
 - Coba regenerate API keys di ERP HPY
 
@@ -408,9 +480,15 @@ php artisan storage:link
 - Nama POS Profile harus **sama persis** (case-sensitive) dengan di ERP HPY
 - Pastikan POS Profile sudah di-enable
 
-### ERP HPY: `Customer does not exist`
-- Buat customer "Walk-in Customer" di ERP HPY
-- Atau pull customer dulu: **Sync ERP HPY → Pull Customer**
+### ERP HPY: `Customer does not exist` / `NoneType error`
+- Klik **Pull Payment Methods** di halaman Sync HPY — walk-in customer akan di-set otomatis dari POS Profile
+- Pastikan customer yang dimaksud ada di ERP HPY
+
+### Mode of Payment tidak update / masih menampilkan MOP lama
+```bash
+php artisan cache:clear
+```
+MOP list di-cache 30 menit. Setelah clear cache, halaman Delivery Order akan fetch ulang dari ERP.
 
 ### Permission tidak berlaku setelah diubah
 Cache permission di-reset otomatis saat menyimpan perubahan, tapi jika masih bermasalah:
@@ -445,7 +523,7 @@ chown -R www-data:www-data storage bootstrap/cache
 server {
     listen 80;
     server_name pos.yourdomain.com;
-    root /var/www/mitra-pos-hpy/public;
+    root /var/www/resto-pos/public;
     index index.php;
 
     location / {
@@ -462,4 +540,4 @@ server {
 
 ---
 
-*Mitra POS HPY — Laravel 11 + ERP HPY*
+*Resto POS HPY — Laravel 11 + ERP HPY*

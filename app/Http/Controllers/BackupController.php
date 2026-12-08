@@ -18,11 +18,22 @@ class BackupController extends Controller
         'transaction_items',
         'stock_transfers',
         'stock_transfer_items',
+        'delivery_orders',
+        'delivery_order_items',
+        'delivery_shipments',
+        'delivery_order_payments',
+        'stock_requests',
+        'stock_request_items',
+        'product_stocks',
+        'stock_opnames',
+        'stock_opname_items',
         'erp_sync_logs',
     ];
 
     public function download()
     {
+        ini_set('memory_limit', '512M');
+        set_time_limit(300);
         $data = [];
         foreach (self::TABLES as $table) {
             $data[$table] = DB::table($table)->get()->map(fn($r) => (array) $r)->all();

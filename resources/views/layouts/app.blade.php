@@ -55,6 +55,17 @@
         .header-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
         .sync-badge { background: var(--blue-light); color: var(--blue); font-size: 12px; padding: 4px 10px; border-radius: 12px; font-weight: 500; cursor: pointer; }
         .sync-badge.warn { background: #FEF3E2; color: #E37400; }
+        /* ERP connectivity indicator */
+        #erpStatus { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:4px 10px; border-radius:12px; transition:background .3s,color .3s; white-space:nowrap; }
+        #erpStatus.st-online   { background:#E6F4EA; color:#1E6E3B; }
+        #erpStatus.st-offline  { background:#FCE8E6; color:#B31412; }
+        #erpStatus.st-checking { background:var(--surface2); color:var(--text3); }
+        #erpStatus.st-hidden   { display:none; }
+        .erp-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+        .st-online  .erp-dot { background:#34A853; }
+        .st-offline .erp-dot { background:#EA4335; animation:blink 1.4s ease-in-out infinite; }
+        .st-checking .erp-dot { background:#BDBDBD; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
         .user-menu { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 10px; border-radius: 20px; transition: background .2s; }
         .user-menu:hover { background: var(--surface2); }
         .user-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
@@ -64,18 +75,67 @@
         .sidebar {
             position: fixed; top: var(--header-h); left: 0; width: var(--nav-w);
             height: calc(100vh - var(--header-h)); background: var(--surface);
-            border-right: 1px solid var(--border); padding: 8px 0; overflow-y: auto; z-index: 90;
+            border-right: 1px solid var(--border); padding: 8px 0 12px; overflow-y: auto; z-index: 90;
+            transition: width .22s ease, transform .22s ease;
+            overflow-x: hidden;
         }
-        .nav-section { padding: 16px 12px 4px; font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .8px; }
-        .nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; color: var(--text2); font-size: 14px; font-weight: 500; border-radius: 0 24px 24px 0; margin-right: 8px; transition: all .2s; }
+        .nav-section { padding: 16px 12px 4px; font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .8px; white-space: nowrap; transition: opacity .15s; }
+        .nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; color: var(--text2); font-size: 14px; font-weight: 500; border-radius: 0 24px 24px 0; margin-right: 8px; transition: background .2s, color .2s; white-space: nowrap; position: relative; }
         .nav-item:hover { background: var(--surface2); color: var(--text); }
         .nav-item.active { background: var(--blue-light); color: var(--blue); }
         .nav-item.active .nav-icon { color: var(--blue); }
-        .nav-icon { width: 20px; text-align: center; font-size: 16px; }
-        .nav-badge { margin-left: auto; background: var(--red); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 10px; font-weight: 700; }
+        .nav-icon { width: 20px; text-align: center; font-size: 16px; flex-shrink: 0; }
+        .nav-label { transition: opacity .15s; }
+        .nav-badge { margin-left: auto; background: var(--red); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 10px; font-weight: 700; flex-shrink: 0; }
+        .nav-tooltip {
+            display: none; position: absolute; left: calc(100% + 10px); top: 50%;
+            transform: translateY(-50%); background: rgba(32,33,36,.92); color: #fff;
+            padding: 5px 12px; border-radius: 6px; font-size: 13px; white-space: nowrap;
+            pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 200;
+        }
+
+        /* Sidebar toggle button */
+        .sidebar-toggle {
+            width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center;
+            justify-content: center; cursor: pointer; border: none; background: transparent;
+            color: var(--text2); font-size: 18px; margin-right: 4px; transition: background .2s; flex-shrink: 0;
+        }
+        .sidebar-toggle:hover { background: var(--surface2); }
+
+        /* Mobile backdrop */
+        .sidebar-backdrop {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,.45); z-index: 88;
+        }
+
+        /* DESKTOP collapsed state */
+        body.nav-collapsed .sidebar { width: 64px; }
+        body.nav-collapsed .main { margin-left: 64px; }
+        body.nav-collapsed .header-brand { width: 64px; }
+        body.nav-collapsed .brand-text { opacity: 0; width: 0; overflow: hidden; }
+        body.nav-collapsed .nav-section { opacity: 0; height: 0; padding: 0; overflow: hidden; }
+        body.nav-collapsed .nav-item { justify-content: center; padding: 10px 0; margin-right: 0; border-radius: 8px; margin: 2px 8px; }
+        body.nav-collapsed .nav-label { opacity: 0; width: 0; overflow: hidden; }
+        body.nav-collapsed .nav-badge { position: absolute; top: 4px; right: 6px; width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; }
+        body.nav-collapsed .nav-item .nav-tooltip { display: block; }
+        body.nav-collapsed .nav-item:hover .nav-tooltip { opacity: 1; }
 
         /* MAIN CONTENT */
-        .main { margin-left: var(--nav-w); margin-top: var(--header-h); padding: 24px; min-height: calc(100vh - var(--header-h)); }
+        .main { margin-left: var(--nav-w); margin-top: var(--header-h); padding: 24px; min-height: calc(100vh - var(--header-h)); transition: margin-left .22s ease; }
+        .header-brand { transition: width .22s ease; overflow: hidden; }
+
+        /* MOBILE */
+        @media (max-width: 767px) {
+            .sidebar { transform: translateX(-100%); width: var(--nav-w) !important; }
+            body.nav-open .sidebar { transform: translateX(0); }
+            body.nav-open .sidebar-backdrop { display: block; }
+            .main { margin-left: 0 !important; }
+            .header-brand { width: auto !important; }
+            body.nav-collapsed .nav-item { justify-content: flex-start; padding: 10px 16px; margin: 0 8px 0 0; border-radius: 0 24px 24px 0; }
+            body.nav-collapsed .nav-label { opacity: 1; width: auto; }
+            body.nav-collapsed .nav-section { opacity: 1; height: auto; padding: 16px 12px 4px; }
+            body.nav-collapsed .nav-item .nav-tooltip { display: none !important; }
+        }
         .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
         .page-title { font-family: 'Google Sans', sans-serif; font-size: 24px; font-weight: 700; color: var(--text); }
         .page-subtitle { font-size: 13px; color: var(--text3); margin-top: 2px; }
@@ -106,6 +166,8 @@
         .btn-success:hover { background: #2D9247; }
         .btn-danger { background: var(--red); color: #fff; }
         .btn-danger:hover { background: #C5221F; }
+        .btn-warning { background: #F9AB00; color: #fff; }
+        .btn-warning:hover { background: #E69500; }
         .btn-outline { background: transparent; color: var(--blue); border: 1px solid var(--blue); }
         .btn-outline:hover { background: var(--blue-light); }
         .btn-ghost { background: transparent; color: var(--text2); }
@@ -188,27 +250,43 @@
         @keyframes spin { to { transform: rotate(360deg); } }
         .divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
         .money { font-family: 'Google Sans', sans-serif; font-weight: 700; }
+
+        /* Pagination — dipakai semua halaman berdaftar */
+        .pagination-wrap { padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
+        .pagination-info { font-size: 13px; color: var(--text3); }
+        .pagination { display: flex; align-items: center; gap: 4px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+        .pagination li a, .pagination li span {
+            display: flex; align-items: center; justify-content: center;
+            min-width: 36px; height: 36px; border-radius: 8px; padding: 0 10px;
+            font-size: 13px; font-weight: 600; text-decoration: none;
+            color: var(--text2); border: 1px solid var(--border);
+            background: var(--surface); transition: all .2s; gap: 5px;
+        }
+        .pagination li a:hover { background: var(--blue-light); color: var(--blue); border-color: var(--blue); }
+        .pagination li.active span { background: var(--blue); color: #fff; border-color: var(--blue); }
+        .pagination li.disabled span { opacity: .4; cursor: not-allowed; }
     </style>
     @stack('styles')
 </head>
 <body>
+    <!-- Sidebar backdrop (mobile) -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeSidebar()"></div>
+
     <!-- Header -->
     <header class="header">
+        <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle menu">
+            <i class="fas fa-bars"></i>
+        </button>
         <a href="{{ route('dashboard') }}" class="header-brand">
             <img src="{{ asset('images/happypos.png') }}" alt="HPYSync"
                 style="height:52px;width:auto;object-fit:contain;">
         </a>
         <div class="header-right">
-            @php $pendingSync = \App\Models\Transaction::where('erp_sync_status','pending')->where('status','completed')->count(); @endphp
-
-            {{-- ERP Online/Offline Indicator --}}
-            <div id="erp-status-pill"
-                style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;background:#F1F3F4;color:var(--text3);cursor:default;transition:background .3s,color .3s"
-                title="Status koneksi ERP HPY">
-                <span id="erp-status-dot" style="width:8px;height:8px;border-radius:50%;background:#9AA0A6;flex-shrink:0;transition:background .3s"></span>
-                <span id="erp-status-text">ERP ...</span>
+            <div id="erpStatus" class="st-checking" title="Status koneksi ERP HPY">
+                <span class="erp-dot"></span>
+                <span id="erpStatusText">ERP…</span>
             </div>
-
+            @php $pendingSync = \App\Models\Transaction::where('erp_sync_status','pending')->where('status','completed')->count(); @endphp
             @if($pendingSync > 0)
             <a href="{{ route('sync.index') }}" class="sync-badge warn">
                 <i class="fas fa-sync-alt"></i> {{ $pendingSync }} Pending Sync
@@ -241,110 +319,160 @@
             $canStockTransfer = $u->hasPermission('stock_transfer');
             $canStock         = $u->hasPermission('stock');
             $canSync          = $u->hasPermission('sync');
-            $showManajemen    = $canProducts || $canCustomers || $canStockTransfer || $canStock;
-            $autoSyncEnabled  = \App\Models\Setting::get('auto_sync_enabled', '0');
-            $autoSyncInterval = max(1, (int) \App\Models\Setting::get('auto_sync_interval', '5'));
+            $canDelivery      = $u->hasPermission('delivery');
+            $canKitchen       = $u->hasPermission('kitchen');
+            $canStockRequest  = $u->hasPermission('stock_request');
+            $canSlice         = $u->hasPermission('slice');
+            $canRekapOrder    = $u->hasPermission('rekap_order');
+            $canPullingOrder  = $u->hasPermission('pulling_order');
+            $canStockOpname   = $u->hasPermission('stock_opname');
+            $canDeliveryNotes = $u->hasPermission('delivery_notes');
+            $canOnlineReport  = $u->hasPermission('online_report');
+            $canMopReport     = $u->hasPermission('mop_report');
+            $canDoReport      = $u->hasPermission('do_report');
+            $canSalesItemReport = $u->hasPermission('sales_item_report');
+            $canDailySalesReport = $u->hasPermission('daily_sales_report');
+            $canCoupons       = $u->hasPermission('coupons');
+            $canUsers         = $u->hasPermission('users');
+            $canRoles         = $u->hasPermission('roles');
+            $canPermissions   = $u->hasPermission('permissions');
+            $canWarehouses    = $u->hasPermission('warehouses');
+            $canSettings      = $u->hasPermission('settings');
+            $canBackup        = $u->hasPermission('backup');
+            $canUpdate        = $u->hasPermission('update');
+            $canFactoryReset  = $u->hasPermission('factory_reset');
+            $showManajemen    = $canProducts || $canCustomers || $canStockTransfer || $canStock || $canStockOpname || $canSlice;
+            $showSistem       = $canCoupons || $canUsers || $canRoles || $canPermissions || $canWarehouses || $canSettings || $canBackup || $canUpdate || $canFactoryReset;
+        @endphp
+
+        @php
+        $navItem = fn(string $href, string $icon, string $label, bool $active) =>
+            "<a href=\"{$href}\" class=\"nav-item" . ($active ? ' active' : '') . "\">"
+            . "<i class=\"{$icon} nav-icon\"></i>"
+            . "<span class=\"nav-label\">{$label}</span>"
+            . "<span class=\"nav-tooltip\">{$label}</span>"
+            . "</a>";
         @endphp
 
         <div class="nav-section">Menu</div>
         @if($canDashboard)
-        <a href="{{ route('dashboard') }}" class="nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
-            <i class="fas fa-th-large nav-icon"></i> Dashboard
-        </a>
+        {!! $navItem(route('dashboard'), 'fas fa-th-large', 'Dashboard', request()->routeIs('dashboard')) !!}
         @endif
         @if($canPos)
-        <a href="{{ route('pos.index') }}" class="nav-item {{ request()->routeIs('pos.*') ? 'active' : '' }}">
-            <i class="fas fa-cash-register nav-icon"></i> Kasir (POS)
-        </a>
+        {!! $navItem(route('pos.kasir'), 'fas fa-cash-register', 'Kasir', request()->routeIs('pos.index') || request()->routeIs('pos.quick') || request()->routeIs('pos.express')) !!}
         @endif
         @if($canTransactions)
-        <a href="{{ route('transactions.index') }}" class="nav-item {{ request()->routeIs('transactions.*') ? 'active' : '' }}">
-            <i class="fas fa-receipt nav-icon"></i> Transaksi
-        </a>
+        {!! $navItem(route('transactions.index'), 'fas fa-receipt', 'Transaksi', request()->routeIs('transactions.*')) !!}
         @endif
 
         @if($showManajemen)
         <div class="nav-section">Manajemen</div>
         @if($canProducts)
-        <a href="{{ route('products.index') }}" class="nav-item {{ request()->routeIs('products.*') ? 'active' : '' }}">
-            <i class="fas fa-box nav-icon"></i> Produk
-        </a>
+        {!! $navItem(route('products.index'), 'fas fa-box', 'Produk', request()->routeIs('products.*')) !!}
         @endif
         @if($canCustomers)
-        <a href="{{ route('customers.index') }}" class="nav-item {{ request()->routeIs('customers.*') ? 'active' : '' }}">
-            <i class="fas fa-users nav-icon"></i> Customer
-        </a>
+        {!! $navItem(route('customers.index'), 'fas fa-users', 'Customer', request()->routeIs('customers.*')) !!}
         @endif
         @if($canStock)
-        <a href="{{ route('stock.index') }}" class="nav-item {{ request()->routeIs('stock.index') || request()->routeIs('stock.debug*') || request()->routeIs('stock.sync*') ? 'active' : '' }}">
-            <i class="fas fa-boxes nav-icon"></i> Stok Barang
-        </a>
-        <a href="{{ route('stock-opname.index') }}" class="nav-item {{ request()->routeIs('stock-opname.*') ? 'active' : '' }}">
-            <i class="fas fa-clipboard-list nav-icon"></i> Stock Opname
-        </a>
+        {!! $navItem(route('stock.index'), 'fas fa-boxes', 'Stok Barang', request()->routeIs('stock.index') || request()->routeIs('stock.debug*') || request()->routeIs('stock.sync*')) !!}
+        @endif
+        @if($canStockOpname)
+        {!! $navItem(route('stock-opname.index'), 'fas fa-clipboard-list', 'Stock Opname', request()->routeIs('stock-opname.*')) !!}
+        @endif
+        @if($canSlice)
+        {!! $navItem(route('slices.index'), 'fas fa-scissors', 'Repack', request()->routeIs('slices.*')) !!}
         @endif
         @if($canStockTransfer)
-        <a href="{{ route('stock-transfer.index') }}" class="nav-item {{ request()->routeIs('stock-transfer.*') ? 'active' : '' }}">
-            <i class="fas fa-truck-loading nav-icon"></i> Transfer Barang
-        </a>
+        {!! $navItem(route('stock-transfer.index'), 'fas fa-truck-loading', 'Transfer Barang', request()->routeIs('stock-transfer.*')) !!}
         @endif
         @endif
 
-        @if($canSync)
+        @if($canDelivery || $canDeliveryNotes || $canKitchen || $canStockRequest || $canRekapOrder || $canPullingOrder)
+        <div class="nav-section">Delivery & Dapur</div>
+        @if($canDelivery)
+        {!! $navItem(route('delivery-orders.index'), 'fas fa-truck', 'Delivery Order', request()->routeIs('delivery-orders.*')) !!}
+        @endif
+        @if($canDeliveryNotes)
+        {!! $navItem(route('delivery-notes.index'), 'fas fa-map-marker-alt', 'Delivery Notes', request()->routeIs('delivery-notes.*')) !!}
+        @endif
+        @if($canStockRequest)
+        {!! $navItem(route('stock-requests.index'), 'fas fa-clipboard-check', 'Permintaan FG', request()->routeIs('stock-requests.*')) !!}
+        @endif
+        @if($canPullingOrder)
+        {!! $navItem(route('pulling-order.index'), 'fas fa-list-check', 'Pulling Order', request()->routeIs('pulling-order.*')) !!}
+        @endif
+        @if($canRekapOrder)
+        {!! $navItem(route('rekap-order.index'), 'fas fa-layer-group', 'Rekap Order', request()->routeIs('rekap-order.*')) !!}
+        @endif
+        @if($canKitchen)
+        {!! $navItem(route('kitchen.index'), 'fas fa-utensils', 'Kitchen Monitor', request()->routeIs('kitchen.*')) !!}
+        @endif
+        @endif
+
+        @if($canSync || $canOnlineReport || $canMopReport || $canDoReport || $canSalesItemReport || $canDailySalesReport)
         <div class="nav-section">Integrasi</div>
+        @if($canSync)
         <a href="{{ route('sync.index') }}" class="nav-item {{ request()->routeIs('sync.*') ? 'active' : '' }}">
-            <i class="fas fa-sync-alt nav-icon"></i> Sync HPY
-            @if($pendingSync > 0)
-                <span class="nav-badge">{{ $pendingSync }}</span>
-            @endif
+            <i class="fas fa-sync-alt nav-icon"></i>
+            <span class="nav-label">Sync HPY</span>
+            @if($pendingSync > 0)<span class="nav-badge">{{ $pendingSync }}</span>@endif
+            <span class="nav-tooltip">Sync HPY</span>
         </a>
         @endif
+        @if($canOnlineReport)
+        {!! $navItem(route('online-report.index'), 'fas fa-cloud-download-alt', 'Laporan Online', request()->routeIs('online-report.*')) !!}
+        @endif
+        @if($canMopReport)
+        {!! $navItem(route('mop-report.index'), 'fas fa-wallet', 'Laporan Pembayaran', request()->routeIs('mop-report.*')) !!}
+        @endif
+        @if($canDoReport)
+        {!! $navItem(route('do-report.index'), 'fas fa-file-invoice-dollar', 'Laporan DO', request()->routeIs('do-report.*')) !!}
+        @endif
+        @if($canSalesItemReport)
+        {!! $navItem(route('sales-item-report.index'), 'fas fa-chart-bar', 'Penjualan Item', request()->routeIs('sales-item-report.*')) !!}
+        @endif
+        @if($canDailySalesReport)
+        {!! $navItem(route('daily-sales-report.index'), 'fas fa-calendar-day', 'Penjualan Harian', request()->routeIs('daily-sales-report.*')) !!}
+        @endif
+        @endif
 
-        @if($role === 'admin')
+        @if($showSistem)
         <div class="nav-section">Sistem</div>
-        <a href="{{ route('users.index') }}" class="nav-item {{ request()->routeIs('users.*') ? 'active' : '' }}">
-            <i class="fas fa-users-cog nav-icon"></i> Manajemen User
-        </a>
-        <a href="{{ route('roles.index') }}" class="nav-item {{ request()->routeIs('roles.*') ? 'active' : '' }}">
-            <i class="fas fa-layer-group nav-icon"></i> Manajemen Role
-        </a>
-        <a href="{{ route('permissions.index') }}" class="nav-item {{ request()->routeIs('permissions.*') ? 'active' : '' }}">
-            <i class="fas fa-shield-alt nav-icon"></i> Hak Akses
-        </a>
-        <a href="{{ route('warehouses.index') }}" class="nav-item {{ request()->routeIs('warehouses.*') ? 'active' : '' }}">
-            <i class="fas fa-warehouse nav-icon"></i> Warehouse
-        </a>
-        <a href="{{ route('settings.index') }}" class="nav-item {{ request()->routeIs('settings.*') ? 'active' : '' }}">
-            <i class="fas fa-store nav-icon"></i> Pengaturan Toko
-        </a>
-        <a href="{{ route('backup.restore') }}" class="nav-item {{ request()->routeIs('backup.*') ? 'active' : '' }}">
-            <i class="fas fa-upload nav-icon"></i> Restore Backup
-        </a>
-        <a href="{{ route('update.index') }}" class="nav-item {{ request()->routeIs('update.*') ? 'active' : '' }}">
-            <i class="fas fa-download nav-icon"></i> Update Sistem
-        </a>
+        @if($canCoupons)
+        {!! $navItem(route('coupons.index'),     'fas fa-ticket-alt',      'Kupon',            request()->routeIs('coupons.*')) !!}
+        @endif
+        @if($canUsers)
+        {!! $navItem(route('users.index'),       'fas fa-users-cog',       'Manajemen User',   request()->routeIs('users.*')) !!}
+        @endif
+        @if($canRoles)
+        {!! $navItem(route('roles.index'),       'fas fa-user-shield',     'Manajemen Role',   request()->routeIs('roles.*')) !!}
+        @endif
+        @if($canPermissions)
+        {!! $navItem(route('permissions.index'), 'fas fa-shield-alt',      'Hak Akses',        request()->routeIs('permissions.*')) !!}
+        @endif
+        @if($canWarehouses)
+        {!! $navItem(route('warehouses.index'),  'fas fa-warehouse',       'Warehouse',        request()->routeIs('warehouses.*')) !!}
+        @endif
+        @if($canSettings)
+        {!! $navItem(route('settings.index'),    'fas fa-store',           'Pengaturan Toko',  request()->routeIs('settings.*')) !!}
+        @endif
+        @if($canBackup)
+        {!! $navItem(route('backup.restore'),    'fas fa-upload',          'Restore Backup',   request()->routeIs('backup.*')) !!}
+        @endif
+        @if($canUpdate)
+        {!! $navItem(route('update.index'),      'fas fa-download',        'Update Sistem',    request()->routeIs('update.*')) !!}
+        @endif
+        @if($canFactoryReset)
         <a href="{{ route('factory-reset.index') }}"
             class="nav-item {{ request()->routeIs('factory-reset.*') ? 'active' : '' }}"
-            style="{{ request()->routeIs('factory-reset.*') ? '' : 'color:#EA4335;' }}"
-            onmouseenter="this.style.color='#EA4335'"
-            onmouseleave="this.style.color='{{ request()->routeIs('factory-reset.*') ? 'var(--blue)' : '#EA4335' }}'">
-            <i class="fas fa-trash-alt nav-icon" style="color:#EA4335;"></i> Factory Reset
+            style="color:#EA4335">
+            <i class="fas fa-trash-alt nav-icon" style="color:#EA4335"></i>
+            <span class="nav-label">Factory Reset</span>
+            <span class="nav-tooltip">Factory Reset</span>
         </a>
         @endif
+        @endif
 
-        {{-- User badge di bawah sidebar --}}
-        <div style="position:absolute;bottom:0;left:0;right:0;padding:12px 16px;border-top:1px solid var(--border);background:var(--surface)">
-            <div style="display:flex;align-items:center;gap:8px">
-                <div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#fff;flex-shrink:0;
-                    background:{{ $roleColor }}">
-                    {{ strtoupper(substr($u->name, 0, 1)) }}
-                </div>
-                <div style="overflow:hidden;flex:1">
-                    <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $u->name }}</div>
-                    <div style="font-size:11px;color:var(--text3);text-transform:capitalize">{{ $role }}</div>
-                </div>
-            </div>
-        </div>
     </nav>
 
     <!-- Main -->
@@ -371,11 +499,25 @@
                 headers: {'Content-Type':'application/json','X-CSRF-TOKEN':csrf,'Accept':'application/json'},
                 body: JSON.stringify(data)
             });
-            return r.json();
+            const text = await r.text();
+            try {
+                return JSON.parse(text);
+            } catch(e) {
+                // Server returned non-JSON (HTML error page, redirect, etc.)
+                const preview = text.substring(0, 300);
+                console.error('Non-JSON response from', url, ':', preview);
+                throw new Error('Server error (HTTP ' + r.status + '). Cek Laravel log.');
+            }
         },
         async get(url) {
             const r = await fetch(url, { headers: {'Accept':'application/json','X-CSRF-TOKEN':csrf} });
-            return r.json();
+            const text = await r.text();
+            try {
+                return JSON.parse(text);
+            } catch(e) {
+                console.error('Non-JSON response from', url, ':', text.substring(0, 300));
+                throw new Error('Server error (HTTP ' + r.status + ')');
+            }
         }
     };
 
@@ -393,65 +535,81 @@
         return 'Rp ' + parseFloat(n||0).toLocaleString('id-ID',{minimumFractionDigits:0});
     }
 
-    // ── ERP Online/Offline Indicator ──────────────────────────────
-    let erpWasOnline = null;
+    // ── Sidebar toggle ────────────────────────────────────────────
+    function isMobile() { return window.innerWidth <= 767; }
 
-    async function pingErp() {
-        const pill = document.getElementById('erp-status-pill');
-        const dot  = document.getElementById('erp-status-dot');
-        const text = document.getElementById('erp-status-text');
-        try {
-            const res      = await api.get('{{ route("sync.ping") }}');
-            const isOnline = res.online === true;
+    function toggleSidebar() {
+        if (isMobile()) {
+            document.body.classList.toggle('nav-open');
+        } else {
+            const collapsed = document.body.classList.toggle('nav-collapsed');
+            localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0');
+        }
+    }
 
-            dot.style.background  = isOnline ? '#34A853' : '#EA4335';
-            text.textContent      = isOnline ? 'ERP Online' : 'ERP Offline';
-            pill.style.background = isOnline ? '#E6F4EA' : '#FCE8E6';
-            pill.style.color      = isOnline ? '#137333'  : '#C5221F';
+    function closeSidebar() {
+        document.body.classList.remove('nav-open');
+    }
 
-            if (erpWasOnline === false && isOnline) {
-                onErpCameOnline();
+    // Restore desktop collapsed state
+    if (!isMobile() && localStorage.getItem('sidebarCollapsed') === '1') {
+        document.body.classList.add('nav-collapsed');
+    }
+
+    // Close mobile sidebar when a nav item is clicked
+    document.querySelectorAll('.nav-item').forEach(function(item) {
+        item.addEventListener('click', function() {
+            if (isMobile()) closeSidebar();
+        });
+    });
+
+    // Close on resize to desktop
+    window.addEventListener('resize', function() {
+        if (!isMobile()) document.body.classList.remove('nav-open');
+    });
+
+    // ── ERP connectivity indicator ────────────────────────────
+    (function() {
+        const pingUrl  = '{{ route("sync.ping") }}';
+        const el       = document.getElementById('erpStatus');
+        const txtEl    = document.getElementById('erpStatusText');
+        let lastOnline = null;
+
+        function setStatus(state, label) {
+            el.className = state;
+            txtEl.textContent = label;
+        }
+
+        async function checkErp() {
+            if (!navigator.onLine) {
+                setStatus('st-offline', 'Offline');
+                lastOnline = false;
+                return;
             }
-            erpWasOnline = isOnline;
-        } catch (e) {
-            dot.style.background  = '#EA4335';
-            text.textContent      = 'ERP Offline';
-            pill.style.background = '#FCE8E6';
-            pill.style.color      = '#C5221F';
-            erpWasOnline = false;
+            try {
+                const res  = await fetch(pingUrl, { headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, signal: AbortSignal.timeout(6000) });
+                const json = await res.json();
+                if (json.reason === 'not_configured') {
+                    setStatus('st-hidden', '');
+                } else if (json.reachable) {
+                    setStatus('st-online', 'ERP Online');
+                    lastOnline = true;
+                } else {
+                    setStatus('st-offline', 'ERP Offline');
+                    lastOnline = false;
+                }
+            } catch(e) {
+                setStatus('st-offline', 'ERP Offline');
+                lastOnline = false;
+            }
         }
-    }
 
-    function onErpCameOnline() {
-        @if($canStockTransfer)
-        // Auto-sync pending stock transfers
-        api.post('{{ route("stock-transfer.sync-pending") }}').then(r => {
-            if (r.synced > 0) toast(`${r.synced} transfer berhasil disinkronkan ke ERP.`, 'success');
-        }).catch(() => {});
-        @endif
+        checkErp();
+        setInterval(checkErp, 30000);
 
-        @if($canSync && $autoSyncEnabled == '1')
-        // Auto-sync pending transactions saat kembali online
-        api.post('{{ route("sync.all") }}').then(r => {
-            if ((r.synced ?? 0) > 0) toast(`${r.synced} transaksi disinkronkan ke ERP.`, 'success');
-        }).catch(() => {});
-        @endif
-    }
-
-    // Ping langsung saat load, lalu setiap 60 detik
-    pingErp();
-    setInterval(pingErp, 60000);
-
-    @if($canSync && $autoSyncEnabled == '1')
-    // Auto-sync transaksi setiap {{ $autoSyncInterval }} menit
-    setInterval(() => {
-        if (erpWasOnline) {
-            api.post('{{ route("sync.all") }}').then(r => {
-                if ((r.synced ?? 0) > 0) toast(`Auto-sync: ${r.synced} transaksi disinkronkan.`, 'success');
-            }).catch(() => {});
-        }
-    }, {{ $autoSyncInterval * 60 * 1000 }});
-    @endif
+        window.addEventListener('online',  () => checkErp());
+        window.addEventListener('offline', () => setStatus('st-offline', 'Offline'));
+    })();
     </script>
     @stack('scripts')
 </body>

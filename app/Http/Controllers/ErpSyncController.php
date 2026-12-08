@@ -5,11 +5,16 @@ namespace App\Http\Controllers;
 use App\Models\Transaction;
 use App\Models\Product;
 use App\Models\Customer;
+use App\Models\DeliveryPrice;
 use App\Models\ErpSyncLog;
 use App\Models\Category;
+use App\Models\ItemCategory;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\ErpNextService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class ErpSyncController extends Controller
@@ -29,54 +34,83 @@ class ErpSyncController extends Controller
             ->with('user')->latest()->limit(10)->get();
 
         $settings = [
-            'erpnext_url'             => Setting::get('erpnext_url', env('ERPNEXT_URL')),
-            'erpnext_api_key'         => Setting::get('erpnext_api_key', env('ERPNEXT_API_KEY')),
-            'erpnext_api_secret'      => Setting::get('erpnext_api_secret'),
-            'erpnext_company'         => Setting::get('erpnext_company', env('ERPNEXT_COMPANY')),
-            'erpnext_pos_profile'     => Setting::get('erpnext_pos_profile', env('ERPNEXT_POS_PROFILE')),
-            'erpnext_walkin_customer' => Setting::get('erpnext_walkin_customer', 'Walk-in Customer'),
-            'erpnext_price_list'      => Setting::get('erpnext_price_list', ''),
-            'erpnext_cashier_field'   => Setting::get('erpnext_cashier_field', ''),
+            'erpnext_url'                   => Setting::get('erpnext_url', env('ERPNEXT_URL')),
+            'erpnext_api_key'               => Setting::get('erpnext_api_key', env('ERPNEXT_API_KEY')),
+            'erpnext_api_secret'            => Setting::get('erpnext_api_secret'),
+            'erpnext_company'               => Setting::get('erpnext_company', env('ERPNEXT_COMPANY')),
+            'erpnext_pos_profile'           => Setting::get('erpnext_pos_profile', env('ERPNEXT_POS_PROFILE')),
+            'erpnext_walkin_customer'       => Setting::get('erpnext_walkin_customer', 'Walk-in Customer'),
+            'erpnext_price_list'            => Setting::get('erpnext_price_list', ''),
+            'delivery_pricelist_gofood'     => Setting::get('delivery_pricelist_gofood', ''),
+            'delivery_pricelist_grabfood'   => Setting::get('delivery_pricelist_grabfood', ''),
+            'delivery_pricelist_shopeefood' => Setting::get('delivery_pricelist_shopeefood', ''),
+            'erpnext_naming_series'         => Setting::get('erpnext_naming_series', 'ACC-PSINV-.YYYY.-'),
+            'erpnext_currency'              => Setting::get('erpnext_currency', 'IDR'),
+            'erp_so_naming_series'          => Setting::get('erp_so_naming_series', 'SAL-ORD-.YYYY.-'),
+            'erp_dn_naming_series'          => Setting::get('erp_dn_naming_series', 'MAT-DN-.YYYY.-'),
+            'erpnext_tax_account'           => Setting::get('erpnext_tax_account', ''),
+            'service_charge_erp_type'       => Setting::get('service_charge_erp_type', 'On Net Total'),
+            'service_charge_erp_account'    => Setting::get('service_charge_erp_account', ''),
+            'pb1_erp_type'                  => Setting::get('pb1_erp_type', 'On Net Total'),
+            'pb1_erp_account'               => Setting::get('pb1_erp_account', ''),
+            'do_shipping_erp_account'       => Setting::get('do_shipping_erp_account', ''),
+            'pos_shipping_erp_account'      => Setting::get('pos_shipping_erp_account', ''),
+            'do_discount_erp_account'       => Setting::get('do_discount_erp_account', ''),
+            'erp_auto_sync'                => Setting::get('erp_auto_sync', '1'),
+            'stock_auto_sync'               => Setting::get('stock_auto_sync', '0'),
+            'erpnext_cashier_field'         => Setting::get('erpnext_cashier_field', ''),
         ];
 
         return view('sync.index', compact('stats', 'recentLogs', 'failedTransactions', 'settings'));
     }
 
-    public function testConnection()
+    public function testConnection(Request $request)
     {
-        $result = $this->erp->testConnection();
+        $url       = trim($request->input('url', ''));
+        $apiKey    = trim($request->input('api_key', ''));
+        $apiSecret = trim($request->input('api_secret', ''));
+
+        // Jika form mengirim nilai, test dengan nilai form (belum tersimpan)
+        // Jika form kosong, fallback ke nilai tersimpan di DB
+        if ($url) {
+            $result = $this->erp->testConnectionWith($url, $apiKey, $apiSecret);
+        } else {
+            $result = $this->erp->testConnection();
+        }
+
         return response()->json($result);
     }
 
-    // Lightweight ping — cached 30s, accessible to all authenticated users
-    public function ping()
+    public function pingErp()
     {
-        $url = Setting::get('erpnext_url', '');
-        if (!$url) {
-            return response()->json(['online' => false, 'reason' => 'not_configured']);
+        if (!$this->erp->isConfigured()) {
+            return response()->json(['reachable' => false, 'reason' => 'not_configured']);
         }
-
-        $cacheKey = 'erp_ping_status';
-        $cached   = \Illuminate\Support\Facades\Cache::get($cacheKey);
-        if ($cached !== null) {
-            return response()->json($cached);
-        }
-
-        try {
-            $client = new \GuzzleHttp\Client(['timeout' => 5, 'verify' => false]);
-            $client->get(rtrim($url, '/') . '/api/method/ping');
-            $result = ['online' => true];
-        } catch (\Exception $e) {
-            $result = ['online' => false, 'reason' => 'unreachable'];
-        }
-
-        \Illuminate\Support\Facades\Cache::put($cacheKey, $result, 30);
-        return response()->json($result);
+        return response()->json(['reachable' => $this->erp->quickPing()]);
     }
 
     public function syncAll()
     {
-        $result = $this->erp->syncPendingTransactions();
+        // Kunci lintas-request: tombolnya memang di-disable di sisi klien, tapi itu
+        // hanya berlaku per tab. Dua admin (atau dua tab) yang menekan bersamaan akan
+        // mengambil himpunan baris 'pending' yang sama sebelum sempat berubah jadi
+        // 'synced', lalu memPOST dokumen yang sama dua kali.
+        $lock = Cache::lock('erp-sync-all', 600);
+
+        if (! $lock->get()) {
+            return response()->json([
+                'total' => 0, 'success' => 0, 'failed' => 0, 'errors' => [],
+                'locked' => true,
+                'message' => 'Sync lain sedang berjalan. Tunggu sampai selesai.',
+            ], 409);
+        }
+
+        try {
+            $result = $this->erp->syncPendingTransactions();
+        } finally {
+            $lock->release();
+        }
+
         return response()->json($result);
     }
 
@@ -89,6 +123,9 @@ class ErpSyncController extends Controller
 
     public function retryFailed()
     {
+        // Aman direset borongan: baris yang dokumennya sudah terbuat di ERP menyimpan
+        // erp_pos_invoice, dan syncTransaction() akan menyelesaikan submit-nya alih-alih
+        // membuat POS Invoice baru.
         $failed = Transaction::where('erp_sync_status', 'failed')
             ->where('status', 'completed')
             ->update(['erp_sync_status' => 'pending']);
@@ -96,14 +133,24 @@ class ErpSyncController extends Controller
         return response()->json(['success' => true, 'reset' => $failed]);
     }
 
-    public function pullProducts()
+    public function pullPaymentMethods()
+    {
+        $result = $this->erp->pullPosPaymentMethods();
+        return response()->json($result);
+    }
+
+    public function pullProducts(Request $request)
     {
         set_time_limit(0);
 
+        $reset = $request->boolean('reset');
+
         $imported = 0;
         $updated  = 0;
+        $disabledDeactivated = 0;
         $page     = 0;
         $pageSize = 100;
+        $seenItemCodes = [];
 
         do {
             $result = $this->erp->pullProducts($pageSize, $page * $pageSize);
@@ -120,6 +167,8 @@ class ErpSyncController extends Controller
             $batch = $result['data'];
 
             foreach ($batch as $item) {
+                $seenItemCodes[] = $item['name'];
+
                 $category = null;
                 if (!empty($item['item_group'])) {
                     $category = Category::firstOrCreate(
@@ -128,21 +177,36 @@ class ErpSyncController extends Controller
                     );
                 }
 
+                $itemCategory = null;
+                if (!empty($item['kategori'])) {
+                    $itemCategory = ItemCategory::firstOrCreate(
+                        ['name' => $item['kategori']],
+                        ['erp_last_sync' => now()]
+                    );
+                    $itemCategory->update(['erp_last_sync' => now()]);
+                }
+
                 $exists   = Product::where('erp_item_code', $item['name'])->first();
                 $erpImage = $item['image'] ?? null;
 
                 $data = [
-                    'name'          => $item['item_name'] ?? $item['name'],
-                    'sku'           => $item['item_code'] ?? $item['name'],
-                    'price'         => (float) ($item['standard_rate'] ?? 0),
-                    'cost_price'    => (float) ($item['valuation_rate'] ?? 0),
-                    'unit'          => $item['stock_uom'] ?? 'Nos',
-                    'barcode'       => $item['barcode'] ?? null,
-                    'category_id'   => $category?->id,
-                    'erp_item_code' => $item['name'],
-                    'erp_last_sync' => now(),
-                    'is_active'     => !($item['disabled'] ?? false),
+                    'name'             => $item['item_name'] ?? $item['name'],
+                    'sku'              => $item['item_code'] ?? $item['name'],
+                    'price'            => (float) ($item['standard_rate'] ?? 0),
+                    'cost_price'       => (float) ($item['valuation_rate'] ?? 0),
+                    'unit'             => $item['stock_uom'] ?? 'Nos',
+                    'category_id'      => $category?->id,
+                    'item_category_id' => $itemCategory?->id,
+                    'erp_item_code'    => $item['name'],
+                    'erp_last_sync'    => now(),
+                    'is_active'        => !($item['disabled'] ?? false),
                 ];
+
+                // Key 'barcode' hanya ada bila berhasil ditarik dari child table 'Item Barcode'.
+                // Kalau tidak ada, barcode lokal dibiarkan apa adanya.
+                if (array_key_exists('barcode', $item)) {
+                    $data['barcode'] = $item['barcode'];
+                }
 
                 // Download image only when ERPNext has one and the path has changed
                 if ($erpImage && $erpImage !== ($exists?->erp_image)) {
@@ -157,10 +221,26 @@ class ErpSyncController extends Controller
                     $data['erp_image'] = null;
                 }
 
+                $isDisabled = (bool) ($item['disabled'] ?? false);
+                $isTemplate = (bool) ($item['has_variants'] ?? false); // Item Template ERPNext — bukan barang jual
+                $excludeFromSale = $isDisabled || $isTemplate;
+
+                // Item template/disabled tidak boleh aktif sebagai produk jual
+                if ($excludeFromSale) {
+                    $data['is_active'] = false;
+                }
+
                 if ($exists) {
+                    if ($excludeFromSale && $exists->is_active) {
+                        $disabledDeactivated++;
+                    }
                     $exists->update($data);
                     $updated++;
                 } else {
+                    // Item template/disabled yang belum ada tidak perlu diimpor
+                    if ($excludeFromSale) {
+                        continue;
+                    }
                     Product::create(array_merge($data, ['track_stock' => true]));
                     $imported++;
                 }
@@ -170,11 +250,74 @@ class ErpSyncController extends Controller
 
         } while (count($batch) >= $pageSize);
 
+        $deactivated      = 0;
+        $categoriesPruned = 0;
+
+        if ($reset) {
+            // Produk lokal yang sudah punya erp_item_code tapi tidak lagi muncul di ERP saat ini —
+            // dinonaktifkan (bukan dihapus, supaya riwayat transaksi/order lama tetap utuh).
+            $deactivated = Product::whereNotNull('erp_item_code')
+                ->whereNotIn('erp_item_code', $seenItemCodes)
+                ->where('is_active', true)
+                ->update(['is_active' => false]);
+
+            // Bersihkan kategori/item group lokal yang sudah tidak dipakai produk manapun
+            $categoriesPruned = Category::doesntHave('products')->delete()
+                + ItemCategory::doesntHave('products')->delete();
+        }
+
         return response()->json([
-            'success'  => true,
-            'imported' => $imported,
-            'updated'  => $updated,
-            'total'    => $imported + $updated,
+            'success'           => true,
+            'imported'          => $imported,
+            'updated'           => $updated,
+            'total'             => $imported + $updated,
+            'deactivated'       => $deactivated,
+            'disabled_deactivated' => $disabledDeactivated,
+            'categories_pruned' => $categoriesPruned,
+        ]);
+    }
+
+    public function pullUsers()
+    {
+        $posProfile = Setting::get('erpnext_pos_profile', '');
+        if (!$posProfile) {
+            return response()->json(['success' => false, 'error' => 'POS Profile belum dikonfigurasi. Isi dan simpan terlebih dahulu.'], 422);
+        }
+
+        $result = $this->erp->syncUsersFromPosProfile($posProfile);
+
+        if (!$result['success']) {
+            return response()->json($result, 422);
+        }
+
+        $created = 0;
+        $updated = 0;
+
+        foreach ($result['users'] as $u) {
+            $existing = User::where('email', $u['email'])->first();
+
+            if (!$existing) {
+                User::create([
+                    'name'      => $u['full_name'],
+                    'email'     => $u['email'],
+                    'password'  => Hash::make(Str::random(32)),
+                    'role'      => $u['role'],
+                    'is_active' => true,
+                ]);
+                $created++;
+            } else {
+                // Update nama saja; role & PIN tetap sesuai setting lokal
+                $existing->update(['name' => $u['full_name']]);
+                $updated++;
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'total'   => count($result['users']),
+            'created' => $created,
+            'updated' => $updated,
+            'message' => "{$created} user baru ditambahkan, {$updated} user diperbarui dari POS Profile '{$posProfile}'.",
         ]);
     }
 
@@ -184,22 +327,119 @@ class ErpSyncController extends Controller
         return response()->json($result);
     }
 
+    public function reconcileCustomer(Customer $customer)
+    {
+        return response()->json($this->erp->reconcileCustomer($customer));
+    }
+
+    public function pullDeliveryPrices()
+    {
+        $platforms = [
+            'gofood'     => Setting::get('delivery_pricelist_gofood', ''),
+            'grabfood'   => Setting::get('delivery_pricelist_grabfood', ''),
+            'shopeefood' => Setting::get('delivery_pricelist_shopeefood', ''),
+        ];
+
+        $results = [];
+        $errors  = [];
+
+        foreach ($platforms as $key => $priceList) {
+            if (empty($priceList)) {
+                $errors[] = ucfirst($key) . ': Price list belum dikonfigurasi';
+                continue;
+            }
+
+            $result = $this->erp->getPriceListPrices($priceList);
+
+            if (!$result['success']) {
+                $errors[] = ucfirst($key) . ': ' . $result['error'];
+                continue;
+            }
+
+            $now  = now();
+            $rows = [];
+            foreach ($result['prices'] as $itemCode => $price) {
+                $rows[] = [
+                    'erp_item_code' => $itemCode,
+                    'platform'      => $key,
+                    'price'         => (float) $price,
+                    'created_at'    => $now,
+                    'updated_at'    => $now,
+                ];
+            }
+            DeliveryPrice::where('platform', $key)->delete();
+            if (!empty($rows)) {
+                DeliveryPrice::insert($rows);
+            }
+            $results[$key] = $result['count'];
+        }
+
+        return response()->json([
+            'success' => !empty($results),
+            'results' => $results,
+            'errors'  => $errors,
+        ]);
+    }
+
+    public function pullCoupons()
+    {
+        $result = $this->erp->pullCoupons();
+        return response()->json($result);
+    }
+
     public function saveSettings(Request $request)
     {
+        $chargeTypes = ['On Net Total','Actual','On Previous Row Total','On Previous Row Amount','On Item Qty'];
+
         $request->validate([
-            'erpnext_url'             => 'required|url',
-            'erpnext_api_key'         => 'required|string',
-            'erpnext_api_secret'      => 'required|string',
-            'erpnext_company'         => 'required|string',
-            'erpnext_pos_profile'     => 'nullable|string',
-            'erpnext_walkin_customer' => 'nullable|string|max:140',
-            'erpnext_price_list'      => 'nullable|string|max:140',
-            'erpnext_cashier_field'   => ['nullable', 'string', 'max:140', 'regex:/^[a-z][a-z0-9_]*$/'],
+            'erpnext_url'                   => 'required|url',
+            'erpnext_api_key'               => 'required|string',
+            'erpnext_api_secret'            => 'required|string',
+            'erpnext_company'               => 'required|string',
+            'erpnext_pos_profile'           => 'nullable|string',
+            'erpnext_walkin_customer'       => 'nullable|string|max:140',
+            'erpnext_price_list'            => 'nullable|string|max:140',
+            'delivery_pricelist_gofood'     => 'nullable|string|max:140',
+            'delivery_pricelist_grabfood'   => 'nullable|string|max:140',
+            'delivery_pricelist_shopeefood' => 'nullable|string|max:140',
+            'erpnext_naming_series'         => 'nullable|string|max:100',
+            'erpnext_currency'              => 'nullable|string|max:10',
+            'erp_so_naming_series'          => 'nullable|string|max:100',
+            'erp_dn_naming_series'          => 'nullable|string|max:100',
+            'erpnext_tax_account'           => 'nullable|string|max:200',
+            'service_charge_erp_type'       => 'nullable|in:' . implode(',', $chargeTypes),
+            'service_charge_erp_account'    => 'nullable|string|max:200',
+            'pb1_erp_type'                  => 'nullable|in:' . implode(',', $chargeTypes),
+            'pb1_erp_account'               => 'nullable|string|max:200',
+            'do_shipping_erp_account'       => 'nullable|string|max:200',
+            'pos_shipping_erp_account'      => 'nullable|string|max:200',
+            'do_discount_erp_account'       => 'nullable|string|max:200',
+            'erp_auto_sync'                 => 'nullable|in:0,1',
+            'stock_auto_sync'               => 'nullable|in:0,1',
+            'erpnext_cashier_field'         => ['nullable', 'string', 'max:140', 'regex:/^[a-z][a-z0-9_]*$/'],
         ]);
 
-        foreach ($request->only(['erpnext_url','erpnext_api_key','erpnext_api_secret','erpnext_company','erpnext_pos_profile','erpnext_walkin_customer','erpnext_price_list','erpnext_cashier_field']) as $k => $v) {
-            Setting::set($k, $v, 'erpnext');
+        $keys = [
+            'erpnext_url','erpnext_api_key','erpnext_api_secret','erpnext_company',
+            'erpnext_pos_profile','erpnext_walkin_customer','erpnext_price_list',
+            'delivery_pricelist_gofood','delivery_pricelist_grabfood','delivery_pricelist_shopeefood',
+            'erpnext_naming_series','erpnext_currency','erp_so_naming_series','erp_dn_naming_series',
+            'erpnext_tax_account',
+            'service_charge_erp_type','service_charge_erp_account',
+            'pb1_erp_type','pb1_erp_account',
+            'do_shipping_erp_account','pos_shipping_erp_account',
+            'do_discount_erp_account',
+            'erpnext_cashier_field',
+        ];
+
+        foreach ($request->only($keys) as $k => $v) {
+            $group = str_starts_with($k, 'delivery_') ? 'delivery' : 'erpnext';
+            Setting::set($k, $v, $group);
         }
+
+        // Checkbox — kirim '1' kalau centang, '0' kalau tidak
+        Setting::set('erp_auto_sync', $request->input('erp_auto_sync', '0') === '1' ? '1' : '0', 'erpnext');
+        Setting::set('stock_auto_sync', $request->input('stock_auto_sync', '0') === '1' ? '1' : '0', 'erpnext');
 
         return response()->json(['success' => true]);
     }

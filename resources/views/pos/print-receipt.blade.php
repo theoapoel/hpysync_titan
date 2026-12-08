@@ -5,22 +5,35 @@
     <title>Struk {{ $transaction->invoice_no }}</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Courier New', monospace; font-size: 12px; width: 300px; margin: 0 auto; padding: 10px; background: #fff; }
+        /* Kertas termal 58mm — area cetak efektif ~48mm */
+        @page { size: 58mm auto; margin: 0; }
+        body {
+            font-family: 'Courier New', monospace;
+            font-size: 10px; line-height: 1.15;
+            width: 48mm; margin: 0 auto; padding: 0;
+            background: #fff; color: #000;
+        }
         .center { text-align: center; }
         .bold { font-weight: bold; }
-        .big { font-size: 16px; }
-        .sm { font-size: 10px; }
-        .divider { border: none; border-top: 1px dashed #000; margin: 6px 0; }
-        .row { display: flex; justify-content: space-between; margin: 3px 0; }
-        .total-row { display: flex; justify-content: space-between; font-weight: bold; font-size: 14px; margin: 4px 0; }
+        .big { font-size: 12px; }
+        .sm { font-size: 9px; }
+        .divider { border: none; border-top: 1px dashed #000; margin: 2px 0; }
+        .row { display: flex; justify-content: space-between; gap: 4px; margin: 0; }
+        .row > span:last-child { white-space: nowrap; }
+        .total-row { display: flex; justify-content: space-between; font-weight: bold; font-size: 11px; margin: 2px 0; }
         @media print {
-            body { width: 100%; }
+            body { width: 48mm; margin: 0; }
             .no-print { display: none; }
         }
     </style>
 </head>
 <body>
     {{-- Header --}}
+    @if($store['store_logo'])
+    <div class="center" style="margin-bottom:6px">
+        <img src="{{ asset($store['store_logo']) }}" style="max-height:50px;max-width:200px;object-fit:contain">
+    </div>
+    @endif
     <div class="center bold big">{{ $store['store_name'] }}</div>
     @if($store['store_tagline'])
         <div class="center sm">{{ $store['store_tagline'] }}</div>
@@ -39,7 +52,7 @@
 
     {{-- Info transaksi --}}
     <div class="row"><span>Invoice</span><span>{{ $transaction->invoice_no }}</span></div>
-    <div class="row"><span>Tanggal</span><span>{{ $transaction->created_at->format('d/m/Y H:i') }}</span></div>
+    <div class="row"><span>Tanggal</span><span>{{ local_dt($transaction->created_at) }}</span></div>
     <div class="row"><span>Kasir</span><span>{{ $transaction->user->name }}</span></div>
     @if($transaction->customer)
         <div class="row"><span>Customer</span><span>{{ $transaction->customer->name }}</span></div>
@@ -50,8 +63,8 @@
     {{-- Item --}}
     @foreach($transaction->items as $item)
     <div>{{ $item->product_name }}</div>
-    <div class="row" style="padding-left:8px">
-        <span>{{ $item->quantity }} x Rp {{ number_format($item->price,0,',','.') }}</span>
+    <div class="row sm" style="padding-left:3px">
+        <span>{{ $item->quantity }} x {{ number_format($item->price,0,',','.') }}</span>
         <span>Rp {{ number_format($item->subtotal,0,',','.') }}</span>
     </div>
     @endforeach
@@ -59,12 +72,28 @@
     <hr class="divider">
 
     {{-- Totals --}}
+    @if($transaction->order_type)
+        <div class="row"><span>Tipe</span><span>{{ ['dine_in'=>'Dine In','take_away'=>'Take Away','delivery'=>'Delivery'][$transaction->order_type] ?? $transaction->order_type }}</span></div>
+    @endif
+    <div class="row"><span>Total Qty</span><span>{{ $transaction->items->sum('quantity') }}</span></div>
     <div class="row"><span>Subtotal</span><span>Rp {{ number_format($transaction->subtotal,0,',','.') }}</span></div>
     @if($transaction->discount_amount > 0)
         <div class="row"><span>Diskon</span><span>- Rp {{ number_format($transaction->discount_amount,0,',','.') }}</span></div>
     @endif
+    @if($transaction->coupon_code && $transaction->coupon_discount > 0)
+        <div class="row"><span>Kupon ({{ $transaction->coupon_code }})</span><span>- Rp {{ number_format($transaction->coupon_discount,0,',','.') }}</span></div>
+    @endif
     @if($transaction->tax_amount > 0)
         <div class="row"><span>Pajak</span><span>Rp {{ number_format($transaction->tax_amount,0,',','.') }}</span></div>
+    @endif
+    @if($transaction->service_charge_amount > 0)
+        <div class="row"><span>Service Charge ({{ $transaction->service_charge_pct }}%)</span><span>Rp {{ number_format($transaction->service_charge_amount,0,',','.') }}</span></div>
+    @endif
+    @if($transaction->pb1_amount > 0)
+        <div class="row"><span>PB1 ({{ $transaction->pb1_pct }}%)</span><span>Rp {{ number_format($transaction->pb1_amount,0,',','.') }}</span></div>
+    @endif
+    @if($transaction->shipping_charge > 0)
+        <div class="row"><span>Ongkir</span><span>Rp {{ number_format($transaction->shipping_charge,0,',','.') }}</span></div>
     @endif
 
     <hr class="divider">
@@ -78,13 +107,38 @@
     <hr class="divider">
 
     {{-- Footer --}}
+    @if($store['receipt_footer'])
     <div class="center" style="margin-top:8px;">{{ $store['receipt_footer'] }}</div>
+    @endif
+    <div class="center sm" style="margin-top:4px;color:#888;">Powered by HPY Solution</div>
 
     <div class="no-print" style="text-align:center;margin-top:20px">
         <button onclick="window.print()" style="padding:8px 20px;background:#4285F4;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px">🖨️ Print</button>
+        <button id="thermalBtn" onclick="directPrint()" style="padding:8px 20px;background:#0F9D58;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;margin-left:8px">🧾 Print Thermal</button>
         <button onclick="window.close()" style="padding:8px 20px;border:1px solid #ccc;border-radius:6px;cursor:pointer;font-size:14px;margin-left:8px">Tutup</button>
     </div>
     <script>
+        function directPrint() {
+            const btn = document.getElementById('thermalBtn');
+            const original = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Mengirim…';
+
+            fetch('{{ route('pos.direct-print', $transaction->id) }}')
+                .then(async (res) => {
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.success) {
+                        throw new Error(data.message || 'Gagal mencetak ke printer.');
+                    }
+                    alert(data.message || 'Struk berhasil dikirim ke printer.');
+                })
+                .catch((err) => alert('❌ ' + err.message))
+                .finally(() => {
+                    btn.disabled = false;
+                    btn.textContent = original;
+                });
+        }
+
         window.onload = () => window.print();
     </script>
 </body>

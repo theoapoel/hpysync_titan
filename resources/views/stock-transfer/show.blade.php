@@ -15,7 +15,7 @@
         </h1>
         <p class="page-subtitle">
             {{ $transfer->type === 'outgoing' ? 'Pengiriman Barang' : 'Penerimaan Barang' }} ·
-            dibuat oleh {{ $transfer->user->name }} · {{ $transfer->created_at->format('d M Y H:i') }}
+            dibuat oleh {{ $transfer->user->name }} · {{ local_dt($transfer->created_at, 'd M Y H:i') }}
         </p>
     </div>
     <div style="display:flex;gap:8px;">
@@ -25,6 +25,10 @@
                 <button class="btn btn-outline">Retry Sync ERP HPY</button>
             </form>
         @endif
+        <a href="{{ route('stock-transfer.surat-jalan', $transfer) }}" target="_blank" class="btn btn-primary btn-sm">
+            <i class="fas fa-print"></i>
+            {{ $transfer->type === 'incoming' ? 'Cetak Bukti Terima' : 'Cetak Surat Jalan' }}
+        </a>
         <a href="{{ route('stock-transfer.index') }}" class="btn btn-ghost">← Kembali</a>
     </div>
 </div>

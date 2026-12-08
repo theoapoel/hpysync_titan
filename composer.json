@@ -1,12 +1,16 @@
 {
     "name": "laravel/laravel",
     "type": "project",
-    "description": "HappyPos - Point of Sale",
+    "description": "HPYSync Resto - Point of Sale",
     "require": {
         "php": "^8.2",
         "guzzlehttp/guzzle": "^7.5",
         "laravel/framework": "^11.0",
-        "laravel/tinker": "^2.9"
+        "laravel/tinker": "^2.9",
+        "masbug/flysystem-google-drive-ext": "^2.5",
+        "mike42/escpos-php": "^5.0",
+        "simplesoftwareio/simple-qrcode": "^4.2",
+        "spatie/laravel-backup": "^9.3"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -21,7 +25,10 @@
             "App\\": "app/",
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
-        }
+        },
+        "files": [
+            "app/helpers.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

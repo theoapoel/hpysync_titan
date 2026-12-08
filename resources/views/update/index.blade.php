@@ -33,7 +33,7 @@
             @endif
             @if($local['message'])
             <div class="text-sm" style="color:var(--text2)">
-                <i class="fas fa-terminal" style="width:14px"></i>
+                <i class="fas fa-code-commit" style="width:14px"></i>
                 {{ Str::limit($local['message'], 80) }}
             </div>
             @endif
@@ -46,7 +46,7 @@
             <span id="latestBadge" class="badge badge-gray">BELUM DICEK</span>
         </div>
         <div class="card-body" id="latestBody">
-            <div class="text-muted text-sm">Masukkan Fine-grained personal access tokens lalu klik <strong>Cek Update</strong>.</div>
+            <div class="text-muted text-sm">Masukkan GitHub Token lalu klik <strong>Cek Update</strong>.</div>
         </div>
     </div>
 </div>
@@ -54,12 +54,14 @@
 {{-- Input token + cek --}}
 <div class="card" style="margin-bottom:20px">
     <div class="card-header">
-        <div class="card-title"><i class="fab fa-github"></i> Token Update</div>
+        <div class="card-title"><i class="fab fa-github"></i> GitHub Token</div>
     </div>
     <div class="card-body">
         <div class="alert alert-info" style="margin-bottom:16px">
             <i class="fas fa-info-circle"></i>
-            Fine-grained personal access tokens diberikan oleh HPY Solution. Masukkan token yang diterima, lalu klik <strong>Cek Update</strong>.
+            Gunakan <strong>Fine-grained personal access token</strong> dari GitHub.
+            Buat di: GitHub → Settings → Developer settings → Personal access tokens → <strong>Fine-grained tokens</strong>
+            → pilih repository <strong>hpy-pos</strong> → permission <strong>Contents: Read-only</strong>.
         </div>
         <div style="display:flex;gap:12px;align-items:flex-end">
             <div class="form-group" style="flex:1;margin-bottom:0">
@@ -152,8 +154,9 @@ async function checkUpdate() {
         document.getElementById('latestBody').innerHTML    = `
             <div style="font-family:'Google Sans',sans-serif;font-size:28px;font-weight:700;color:var(--green);letter-spacing:1px;margin-bottom:12px">${sha}</div>
             ${dateStr ? `<div class="text-sm text-muted" style="margin-bottom:4px"><i class="fas fa-clock" style="width:14px"></i> ${dateStr}</div>` : ''}
-            ${json.message ? `<div class="text-sm" style="color:var(--text2)"><i class="fas fa-terminal" style="width:14px"></i> ${json.message.split('\\n')[0].substring(0,80)}</div>` : ''}`;
+            ${json.message ? `<div class="text-sm" style="color:var(--text2)"><i class="fas fa-code-commit" style="width:14px"></i> ${json.message.split('\\n')[0].substring(0,80)}</div>` : ''}`;
 
+        // Bandingkan SHA
         const bar = document.getElementById('statusBar');
         bar.style.display = 'block';
 
@@ -169,7 +172,7 @@ async function checkUpdate() {
                     <i class="fas fa-exclamation-triangle"></i>
                     <strong>Pembaruan tersedia!</strong>
                     Versi lokal <code>${localSha}</code> berbeda dengan versi terbaru <code>${sha}</code>.
-                    Klik tombol di bawah untuk memulai proses update.
+                    Masukkan <strong>Key Update</strong> di bawah untuk melanjutkan.
                 </div>`;
             document.getElementById('updateForm').style.display = 'block';
         }

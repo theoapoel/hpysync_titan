@@ -8,6 +8,9 @@
         <div class="page-subtitle">{{ $transaction->invoice_no }}</div>
     </div>
     <div style="display:flex;gap:8px">
+        <a href="{{ route('pos.print-kitchen', $transaction) }}" target="_blank" class="btn btn-warning">
+            <i class="fas fa-utensils"></i> Cetak Kitchen
+        </a>
         <a href="{{ route('pos.print', $transaction) }}" target="_blank" class="btn btn-primary">
             <i class="fas fa-print"></i> Cetak Struk
         </a>
@@ -22,9 +25,14 @@
         <div class="card-body" style="padding:32px">
             <!-- Header -->
             <div style="text-align:center;margin-bottom:24px">
+                @if($store['store_logo'])
+                <img src="{{ asset($store['store_logo']) }}"
+                    style="max-height:72px;max-width:200px;object-fit:contain;display:block;margin:0 auto 12px">
+                @else
                 <div style="width:64px;height:64px;background:#E6F4EA;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:28px">
                     ✅
                 </div>
+                @endif
                 <div style="font-family:'Google Sans',sans-serif;font-size:20px;font-weight:700;color:var(--text)">
                     {{ $store['store_name'] }}
                 </div>
@@ -41,7 +49,7 @@
                     Pembayaran Berhasil!
                 </div>
                 <div style="color:var(--text3);font-size:14px;margin-top:4px">
-                    {{ $transaction->created_at->format('d F Y, H:i') }}
+                    {{ local_dt($transaction->created_at, 'd F Y, H:i') }}
                 </div>
             </div>
 
@@ -95,10 +103,34 @@
                     <span>− Rp {{ number_format($transaction->discount_amount, 0, ',', '.') }}</span>
                 </div>
                 @endif
+                @if($transaction->coupon_code && $transaction->coupon_discount > 0)
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px;color:var(--green)">
+                    <span>Kupon ({{ $transaction->coupon_code }})</span>
+                    <span>− Rp {{ number_format($transaction->coupon_discount, 0, ',', '.') }}</span>
+                </div>
+                @endif
                 @if($transaction->tax_amount > 0)
                 <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px">
                     <span style="color:var(--text2)">Pajak</span>
                     <span>Rp {{ number_format($transaction->tax_amount, 0, ',', '.') }}</span>
+                </div>
+                @endif
+                @if($transaction->service_charge_amount > 0)
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px;color:#E65100">
+                    <span>Service Charge ({{ $transaction->service_charge_pct }}%)</span>
+                    <span>Rp {{ number_format($transaction->service_charge_amount, 0, ',', '.') }}</span>
+                </div>
+                @endif
+                @if($transaction->pb1_amount > 0)
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px;color:#E65100">
+                    <span>PB1 ({{ $transaction->pb1_pct }}%)</span>
+                    <span>Rp {{ number_format($transaction->pb1_amount, 0, ',', '.') }}</span>
+                </div>
+                @endif
+                @if($transaction->shipping_charge > 0)
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px">
+                    <span>Ongkir</span>
+                    <span>Rp {{ number_format($transaction->shipping_charge, 0, ',', '.') }}</span>
                 </div>
                 @endif
                 <div style="display:flex;justify-content:space-between;font-family:'Google Sans',sans-serif;font-size:20px;font-weight:700;border-top:2px solid rgba(66,133,244,.2);padding-top:10px;margin-top:6px">
@@ -124,8 +156,13 @@
             @endif
 
             <hr style="margin:20px 0;border:none;border-top:1px dashed var(--border)">
+            @if($store['receipt_footer'])
             <div style="text-align:center;color:var(--text3);font-size:13px">
                 {{ $store['receipt_footer'] }}
+            </div>
+            @endif
+            <div style="text-align:center;color:var(--text3);font-size:11px;margin-top:6px">
+                Powered by HPY Solution
             </div>
         </div>
     </div>
