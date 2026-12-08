@@ -18,8 +18,27 @@ class CustomerController extends Controller {
             'phone'=>'nullable|string',
             'address'=>'nullable|string',
         ]);
+        $data['name'] = trim(preg_replace('/\s+/u', ' ', $data['name']));
+        $data['phone'] = isset($data['phone']) ? (trim($data['phone']) ?: null) : null;
+
+        // Customer tidak boleh dobel: identitasnya nomor telepon + nama.
+        $existing = Customer::findDuplicate($data['name'], $data['phone']);
+        if ($existing) {
+            return $this->duplicateResponse($request, $existing);
+        }
+
         $data['code'] = Customer::generateCode();
-        $customer = Customer::create($data);
+        try {
+            $customer = Customer::create($data);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Dua permintaan bersamaan: yang kalah memakai customer milik yang menang.
+            $existing = Customer::findDuplicate($data['name'], $data['phone']);
+            if (! $existing) {
+                throw $e;
+            }
+
+            return $this->duplicateResponse($request, $existing);
+        }
         if ($request->expectsJson()) return response()->json(['success'=>true,'customer'=>$customer]);
         return redirect()->route('customers.index')->with('success','Customer berhasil ditambahkan!');
     }
@@ -31,8 +50,35 @@ class CustomerController extends Controller {
             'phone'=>'nullable|string',
             'address'=>'nullable|string',
         ]);
+        $data['name'] = trim(preg_replace('/\s+/u', ' ', $data['name']));
+        $data['phone'] = isset($data['phone']) ? (trim($data['phone']) ?: null) : null;
+
+        $existing = Customer::findDuplicate($data['name'], $data['phone'], $customer->id);
+        if ($existing) {
+            return redirect()->route('customers.index')
+                ->with('error', "Tidak disimpan: nama dan nomor telepon itu sudah dipakai customer {$existing->code} ({$existing->name}).");
+        }
+
         $customer->update($data);
         return redirect()->route('customers.index')->with('success','Customer berhasil diperbarui!');
+    }
+
+    /** Jawaban saat customer dengan nama + telepon yang sama sudah ada. */
+    private function duplicateResponse(Request $request, Customer $existing)
+    {
+        $message = "Customer sudah terdaftar sebagai {$existing->code} ({$existing->name}"
+            .($existing->phone ? ", {$existing->phone}" : '').'). Tidak dibuat dobel.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'duplicate' => true,
+                'message' => $message,
+                'customer' => $existing,
+            ]);
+        }
+
+        return redirect()->route('customers.index')->with('error', $message);
     }
 
     public function destroy(Customer $customer) {

@@ -1467,9 +1467,9 @@ async function addNewCustomer() {
     });
     const data = await resp.json();
     if (data.success) {
-        allCustomers.unshift(data.customer);
+        if (!data.duplicate) allCustomers.unshift(data.customer);
         selectCustomer(data.customer.id, data.customer.name, data.customer.code);
-        toast('Customer berhasil ditambahkan!', 'ok');
+        toast(data.duplicate ? data.message : 'Customer berhasil ditambahkan!', data.duplicate ? 'warn' : 'ok');
     } else {
         toast('Gagal menambah customer', 'err');
     }
