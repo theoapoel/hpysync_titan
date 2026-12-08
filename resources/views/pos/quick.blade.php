@@ -430,7 +430,7 @@
             <div class="search-wrap">
                 <i class="fas fa-search search-icon"></i>
                 <input type="text" id="searchInput" class="search-input"
-                    placeholder="Cari menu... (F3)" autocomplete="off">
+                    placeholder="Cari menu, scan barcode atau Batch No... (F3)" autocomplete="off">
             </div>
             <div class="search-dropdown" id="searchDropdown"></div>
         </div>
@@ -720,6 +720,14 @@
 // STATE
 // ============================================================
 let cart = [];
+let cartSeq = 0; // nomor baris keranjang; satu produk bisa beberapa baris (beda Batch No)
+// Tanggal kedaluwarsa: tampilan dd/mm/yyyy dan warna menurut sisa hari.
+function fmtExp(d) { if (!d) return ''; const [y,m,dd] = d.split('-'); return dd + '/' + m + '/' + y; }
+function expDays(d) { return Math.floor((new Date(d + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000); }
+function expColor(d) { const n = expDays(d); return n < 0 ? 'var(--red)' : (n <= 30 ? '#E65100' : 'var(--text3)'); }
+function expLabel(d) { const n = expDays(d); return 'Exp ' + fmtExp(d) + (n < 0 ? ' (KEDALUWARSA)' : ''); }
+// Batch yang cocok dengan yang di-scan/diketik (dari server: matched_batch).
+function hitBatch(p) { return p.matched_batch ? (p.batches || []).find(b => b.batch_no === p.matched_batch) || null : null; }
 let selectedCustomer = null;
 // Ikuti tombol pertama dari HPYERP (yang tampil aktif tanpa diklik). Nilai tetap
 // 'cash' pernah terkirim apa adanya saat kasir tidak mengklik tombol tunai —
@@ -828,7 +836,7 @@ function imgUrl(p) {
 
 function openDropdown(products) {
     const cartQtyMap = {};
-    cart.forEach(i => { cartQtyMap[i.id] = i.qty; });
+    cart.forEach(i => { cartQtyMap[i.id] = (cartQtyMap[i.id] || 0) + i.qty; });
     const effectivePrice = p => {
         const dp = getDeliveryPrice(p.erp_item_code);
         return dp !== null ? dp : p.price;
@@ -848,6 +856,10 @@ function openDropdown(products) {
                 ? (oos ? '<span class="badge-sm badge-out">Habis</span>'
                        : (p.is_low_stock ? `<span class="badge-sm badge-low">Stok: ${p.stock}</span>` : `Stok: ${p.stock}`))
                 : '∞ Tersedia';
+            const hb     = hitBatch(p);
+            const expD   = hb ? (hb.expiry_date || '') : (p.expiry_date || '');
+            const batchInfo = (hb ? `<span style="margin-left:6px;font-weight:700">Batch ${hb.batch_no} (${hb.qty})</span>` : '')
+                + (expD ? `<span style="margin-left:6px;font-weight:700;color:${expColor(expD)}">${expLabel(expD)}</span>` : '');
             return `
             <div class="dd-item ${oos?'oos':''}"
                 data-id="${p.id}" data-name="${p.name.replace(/'/g,"&#39;")}"
@@ -855,13 +867,14 @@ function openDropdown(products) {
                 data-sku="${p.sku}" data-stock="${p.stock}"
                 data-unit="${p.unit}" data-tax="${p.tax_rate}"
                 data-track="${p.track_stock?1:0}" data-erp-code="${p.erp_item_code||''}"
+                data-batch="${hb ? hb.batch_no : ''}" data-expiry="${expD}" data-batch-qty="${hb ? hb.qty : ''}"
                 onmousedown="addFromDropdown(this)">
                 <div class="dd-img">
                     ${url ? `<img src="${url}" alt="" loading="lazy" onerror="this.style.display='none';this.nextSibling.style.display=''"><span style="display:none">🍽️</span>` : '🍽️'}
                 </div>
                 <div style="flex:1;min-width:0">
                     <div class="dd-name">${p.name}</div>
-                    <div class="dd-meta">${stockInfo}</div>
+                    <div class="dd-meta">${stockInfo}${batchInfo}</div>
                 </div>
                 <div class="dd-right">
                     <div class="dd-price">Rp ${fmt(ep)}</div>
@@ -902,6 +915,46 @@ searchInput.addEventListener('input', function () {
     searchTimeout = setTimeout(() => remoteSearch(term), 200);
 });
 
+// Alat scan mengetik cepat lalu mengirim Enter. Cocok persis dengan barcode, SKU,
+// atau Batch No satu produk → langsung masuk keranjang; selain itu tampilkan hasilnya.
+searchInput.addEventListener('keydown', async function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const term = this.value.trim();
+    if (!term) return;
+    clearTimeout(searchTimeout);
+    let products = [];
+    try {
+        const resp = await fetch('{{ route("pos.search-products") }}?q=' + encodeURIComponent(term),
+            { headers: {'Accept':'application/json','X-CSRF-TOKEN':csrf} });
+        products = await resp.json();
+        if (!Array.isArray(products)) products = [];
+    } catch (err) { console.error(err); return; }
+
+    const key = term.toLowerCase();
+    const exact = products.filter(p =>
+        (p.barcode || '').toLowerCase() === key || (p.sku || '').toLowerCase() === key
+        || (p.matched_batch || '').toLowerCase() === key
+    );
+    if (exact.length === 1) {
+        const p = exact[0];
+        const hb = (p.matched_batch || '').toLowerCase() === key ? hitBatch(p) : null;
+        const dp = getDeliveryPrice(p.erp_item_code);
+        addToCart({ dataset: {
+            id: p.id, name: p.name, price: dp !== null ? dp : p.price, basePrice: p.price,
+            sku: p.sku || '', stock: p.stock, unit: p.unit || '', tax: p.tax_rate,
+            track: p.track_stock ? '1' : '0', erpCode: p.erp_item_code || '',
+            batch: hb ? hb.batch_no : '', expiry: hb ? (hb.expiry_date || '') : (p.expiry_date || ''),
+            batchQty: hb ? hb.qty : '',
+        }});
+        this.value = '';
+        closeDropdown();
+        return;
+    }
+    openDropdown(products);
+    if (products.length === 0) toast('⚠ Produk "' + term + '" tidak ditemukan.', 'warn');
+});
+
 searchInput.addEventListener('focus', function () {
     const term = this.value.trim();
     if (term) remoteSearch(term);
@@ -928,9 +981,11 @@ function addToCart(el) {
     const stock = parseInt(el.dataset.stock);
     if (track && stock <= 0) toast('⚠ Stok habis! Penjualan tetap diproses.', 'warn');
 
-    const existing = cart.find(i => i.id === id);
+    const batch = el.dataset.batch || '';
+    const existing = cart.find(i => i.id === id && (i.batch || '') === batch);
     if (existing) {
         existing.qty++;
+        if (batch && existing.batchQty !== '' && existing.qty > existing.batchQty) toast('⚠ Melebihi stok batch ' + batch + ' (' + existing.batchQty + ')', 'warn');
         const dp = getDeliveryPrice(existing.erpItemCode);
         if (dp !== null) existing.price = dp;
     } else {
@@ -938,7 +993,10 @@ function addToCart(el) {
         if (basePrice === 0) toast('⚠ Harga produk ini Rp 0, harap periksa kembali.', 'warn');
         const erpCode = el.dataset.erpCode || '';
         const dp = getDeliveryPrice(erpCode);
+        if (el.dataset.expiry && expDays(el.dataset.expiry) < 0) toast('⚠ ' + (batch ? 'Batch ' + batch : 'Batch terdekat') + ' sudah kedaluwarsa (' + fmtExp(el.dataset.expiry) + ')', 'warn');
         cart.push({
+            cid: ++cartSeq, batch, expiry: el.dataset.expiry || '',
+            batchQty: batch && el.dataset.batchQty !== '' && el.dataset.batchQty !== undefined ? parseFloat(el.dataset.batchQty) : '',
             id, name: el.dataset.name,
             price: dp !== null ? dp : basePrice,
             basePrice, erpItemCode: erpCode,
@@ -951,12 +1009,12 @@ function addToCart(el) {
 }
 
 function removeFromCart(id) {
-    cart = cart.filter(i => i.id !== id);
+    cart = cart.filter(i => i.cid !== id);
     renderCart();
 }
 
 function updateQty(id, delta) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     const newQty = item.qty + delta;
     if (newQty <= 0) { removeFromCart(id); return; }
@@ -966,7 +1024,7 @@ function updateQty(id, delta) {
 }
 
 function setQty(id, val) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     const qty = parseInt(val) || 1;
     if (item.track && qty > item.stock) toast('⚠ Melebihi stok tersedia!', 'warn');
@@ -975,7 +1033,7 @@ function setQty(id, val) {
 }
 
 function setPrice(id, val) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     const price = parseFloat(val) || 0;
     if (price < 0) return;
@@ -999,6 +1057,9 @@ function renderCart() {
     const empty  = document.getElementById('cartEmpty');
     const table  = document.getElementById('cartTable');
     const countEl = document.getElementById('orderCount');
+
+    // Keranjang hasil "tahan pesanan" versi lama belum punya cid.
+    cart.forEach(i => { if (!i.cid) i.cid = ++cartSeq; else cartSeq = Math.max(cartSeq, i.cid); });
 
     const totalItems = cart.reduce((s, i) => s + i.qty, 0);
     countEl.textContent = totalItems + ' item';
@@ -1030,25 +1091,26 @@ function renderCart() {
             <td class="col-num"><span class="row-num">${idx + 1}</span></td>
             <td>
                 <div class="row-name">${item.name}</div>
+                ${(item.batch || item.expiry) ? `<div style="font-size:11px;font-weight:700;margin-top:2px;color:${item.expiry ? expColor(item.expiry) : 'var(--text3)'}"><i class="fas fa-layer-group" style="font-size:10px"></i> ${item.batch ? 'Batch ' + item.batch : 'Batch otomatis (FEFO)'}${item.expiry ? ' · ' + expLabel(item.expiry) : ''}</div>` : ''}
                 ${hasNote ? `<div class="row-note"><i class="fas fa-sticky-note" style="color:var(--secondary);font-size:10px"></i> ${item.note}</div>` : ''}
                 ${hasDisc ? `<div style="font-size:10px;font-weight:800;color:var(--red);margin-top:2px">− Rp ${fmt(item.discount)}</div>` : ''}
             </td>
             <td class="col-qty">
                 <div class="qty-wrap">
-                    <button class="qty-btn" onclick="updateQty(${item.id},-1)">−</button>
-                    <input class="qty-input" type="number" value="${item.qty}" min="1" onchange="setQty(${item.id},this.value)">
-                    <button class="qty-btn" onclick="updateQty(${item.id},1)">+</button>
+                    <button class="qty-btn" onclick="updateQty(${item.cid},-1)">−</button>
+                    <input class="qty-input" type="number" value="${item.qty}" min="1" onchange="setQty(${item.cid},this.value)">
+                    <button class="qty-btn" onclick="updateQty(${item.cid},1)">+</button>
                 </div>
             </td>
             <td class="col-price">
                 <div style="position:relative;display:inline-flex;align-items:center">
                     <span style="position:absolute;left:8px;font-size:10px;color:var(--text3);pointer-events:none">Rp</span>
-                    <input type="number" min="0" value="${item.price}" onchange="setPrice(${item.id},this.value)" onclick="this.select()"
+                    <input type="number" min="0" value="${item.price}" onchange="setPrice(${item.cid},this.value)" onclick="this.select()"
                         style="width:112px;padding:5px 8px 5px 26px;border:2px solid var(--primary);border-radius:8px;font-size:13px;font-weight:800;font-family:'Roboto Mono',monospace;color:var(--primary)">
                 </div>
             </td>
             <td class="col-disc">
-                <button onclick="openItemDiscount(${item.id})"
+                <button onclick="openItemDiscount(${item.cid})"
                     style="padding:4px 9px;border-radius:8px;font-size:11px;font-weight:800;border:1px solid ${hasDisc?'var(--red)':'var(--border)'};background:${hasDisc?'var(--red-light)':'var(--surface2)'};color:${hasDisc?'var(--red)':'var(--text2)'};cursor:pointer;white-space:nowrap;font-family:'Roboto',sans-serif">
                     ${hasDisc ? '−Rp '+fmt(item.discount) : '<i class="fas fa-tag"></i> Disc'}
                 </button>
@@ -1058,10 +1120,10 @@ function renderCart() {
                 <div style="font-size:14px;font-weight:900;color:${hasDisc?'var(--red)':'var(--primary)'}">Rp ${fmt(subtotal)}</div>
             </td>
             <td class="col-actions" style="white-space:nowrap">
-                <button onclick="openItemNote(${item.id})" class="action-btn ${hasNote?'has-note':''}" title="Catatan">
+                <button onclick="openItemNote(${item.cid})" class="action-btn ${hasNote?'has-note':''}" title="Catatan">
                     <i class="fas fa-sticky-note"></i>
                 </button>
-                <button onclick="removeFromCart(${item.id})" class="action-btn del-btn" title="Hapus" style="margin-left:4px">
+                <button onclick="removeFromCart(${item.cid})" class="action-btn del-btn" title="Hapus" style="margin-left:4px">
                     <i class="fas fa-times"></i>
                 </button>
             </td>
@@ -1075,7 +1137,7 @@ function renderCart() {
 // ITEM NOTE
 // ============================================================
 function openItemNote(id) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     noteItemId = id;
     document.getElementById('noteItemName').textContent = item.name;
@@ -1084,13 +1146,13 @@ function openItemNote(id) {
     setTimeout(() => document.getElementById('noteText').focus(), 100);
 }
 function applyItemNote() {
-    const item = cart.find(i => i.id === noteItemId);
+    const item = cart.find(i => i.cid === noteItemId);
     if (item) item.note = document.getElementById('noteText').value.trim();
     closeModal('itemNoteModal');
     renderCart();
 }
 function clearItemNote() {
-    const item = cart.find(i => i.id === noteItemId);
+    const item = cart.find(i => i.cid === noteItemId);
     if (item) item.note = '';
     closeModal('itemNoteModal');
     renderCart();
@@ -1100,7 +1162,7 @@ function clearItemNote() {
 // ITEM DISCOUNT
 // ============================================================
 function openItemDiscount(id) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     discItemId = id;
     document.getElementById('discItemName').textContent = item.name;
@@ -1111,7 +1173,7 @@ function openItemDiscount(id) {
     setTimeout(() => document.getElementById('discItemAmt').focus(), 100);
 }
 function syncDiscModal(mode) {
-    const item = cart.find(i => i.id === discItemId);
+    const item = cart.find(i => i.cid === discItemId);
     if (!item) return;
     const gross = item.price * item.qty;
     if (mode === 'amt') {
@@ -1138,7 +1200,7 @@ function updateDiscPreview(item) {
     }
 }
 function applyItemDiscount() {
-    const item  = cart.find(i => i.id === discItemId);
+    const item  = cart.find(i => i.cid === discItemId);
     if (!item) return;
     const gross = item.price * item.qty;
     const amt   = parseFloat(document.getElementById('discItemAmt').value) || 0;
@@ -1151,7 +1213,7 @@ function applyItemDiscount() {
     if (amt > 0) toast('Diskon item diterapkan', 'ok');
 }
 function clearItemDiscount() {
-    const item = cart.find(i => i.id === discItemId);
+    const item = cart.find(i => i.cid === discItemId);
     if (item) { item.discount = 0; item.discountPct = 0; }
     closeModal('itemDiscountModal');
     renderCart();
@@ -1447,7 +1509,7 @@ async function processCheckout() {
 
     const payload = {
         idempotency_key: checkoutKey,
-        items: cart.map(i => ({ product_id: i.id, quantity: i.qty, price: i.price, discount_amount: i.discount, note: i.note || '' })),
+        items: cart.map(i => ({ product_id: i.id, quantity: i.qty, price: i.price, discount_amount: i.discount, note: i.note || '', batch_no: i.batch || null })),
         customer_id: selectedCustomer?.id || null,
         payment_method: selectedPayment,
         paid_amount: paid,
