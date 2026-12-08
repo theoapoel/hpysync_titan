@@ -67,6 +67,18 @@ class Customer extends Model
         return mb_substr(static::normalizePhone($phone).'|'.static::normalizeName($name), 0, 191);
     }
 
+    /**
+     * Nama customer di ERP HPY: "Nama (telepon)", mis. "Budi Santoso (081234567899)".
+     * Dengan begitu dua orang bernama sama tetap terbedakan di ERP tanpa akhiran
+     * " - 1". Tanpa telepon, cukup namanya.
+     */
+    public function erpName(): string
+    {
+        $phone = static::normalizePhone($this->phone);
+
+        return $phone !== '' ? "{$this->name} ({$phone})" : (string) $this->name;
+    }
+
     /** Customer lain dengan nama + telepon yang sama, bila ada. */
     public static function findDuplicate(?string $name, ?string $phone, ?int $exceptId = null): ?self
     {

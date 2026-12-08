@@ -1304,7 +1304,7 @@ class ErpNextService
 
         // Mapping rusak (menunjuk Customer ERP yang sudah tiada) → cari padanan by nama.
         if (! empty($customer->erp_customer_name)) {
-            $match = $this->findCustomerByName($customer->name);
+            $match = $this->findCustomerByName($customer->erpName());
             if ($match) {
                 $previous = $customer->erp_customer_name;
                 $customer->update(['erp_customer_name' => $match, 'erp_last_sync' => now()]);
@@ -1356,7 +1356,7 @@ class ErpNextService
 
         $payload = [
             'doctype' => 'Customer',
-            'customer_name' => $customer->name,
+            'customer_name' => $customer->erpName(),
             'customer_type' => 'Individual',
             'customer_group' => 'Retail',
             'territory' => 'Indonesia',
@@ -2939,25 +2939,30 @@ class ErpNextService
     }
 
     /**
-     * Padanan Customer di ERP untuk customer lokal yang akan di-push. Identitas
-     * customer = nama + nomor telepon, jadi nama yang sama dengan telepon berbeda
-     * dianggap orang lain dan TIDAK dipakai ulang. Customer ERP yang sudah dipetakan
-     * ke customer lokal lain juga dilewati. null = belum ada, buat baru.
+     * Padanan Customer di ERP untuk customer lokal yang akan di-push. Nama di ERP
+     * adalah "Nama (telepon)" (lihat Customer::erpName), jadi padanan utamanya nama
+     * itu persis. Customer lama bernama polos tetap dipakai ulang bila nomor
+     * teleponnya sama; yang bernama sama tetapi teleponnya lain atau kosong dianggap
+     * orang lain. Customer ERP yang sudah dipetakan ke customer lokal lain dilewati.
+     * null = belum ada, buat baru.
      */
     private function findCustomerForPush(Customer $customer): ?string
     {
+        $erpName = $customer->erpName();
+        $names = array_values(array_unique([$erpName, (string) $customer->name]));
+
         try {
             $response = $this->client->get('/api/resource/Customer', [
                 'query' => [
                     'fields' => '["name","customer_name","mobile_no","creation"]',
-                    'filters' => json_encode([['customer_name', '=', $customer->name]]),
+                    'filters' => json_encode([['customer_name', 'in', $names]]),
                     'order_by' => 'creation asc',
                     'limit_page_length' => 50,
                 ],
             ]);
             $rows = json_decode($response->getBody()->getContents(), true)['data'] ?? [];
         } catch (\Exception $e) {
-            Log::warning('findCustomerForPush gagal', ['customer' => $customer->name, 'error' => $e->getMessage()]);
+            Log::warning('findCustomerForPush gagal', ['customer' => $erpName, 'error' => $e->getMessage()]);
 
             return null;
         }
@@ -2967,21 +2972,21 @@ class ErpNextService
             ->pluck('erp_customer_name')->all();
         $phone = Customer::normalizePhone($customer->phone);
 
-        $samePhone = null;
-        $noPhone = null;
+        $legacy = null;
         foreach ($rows as $r) {
             if (in_array($r['name'], $taken, true)) {
                 continue;
             }
-            $erpPhone = Customer::normalizePhone($r['mobile_no'] ?? '');
-            if ($phone !== '' && $erpPhone === $phone) {
-                $samePhone ??= $r['name'];
-            } elseif ($erpPhone === '' || $phone === '') {
-                $noPhone ??= $r['name'];
+            if (($r['customer_name'] ?? '') === $erpName) {
+                return $r['name'];
+            }
+            // Nama polos (data lama): hanya bila teleponnya sama.
+            if ($phone !== '' && Customer::normalizePhone($r['mobile_no'] ?? '') === $phone) {
+                $legacy ??= $r['name'];
             }
         }
 
-        return $samePhone ?? $noPhone;
+        return $legacy;
     }
 
     private function cancelDoc(string $doctype, string $name): void

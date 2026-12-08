@@ -43,7 +43,7 @@ class ReconcileCustomerErp extends Command
             }
 
             // Mapping menunjuk record yang tidak ada lagi. Cari padanan by nama lokal.
-            $match = $erp->findCustomerByName($c->name);
+            $match = $erp->findCustomerByName($c->erpName());
             if ($match) {
                 $orphanFixable[] = [$c, $match];
             } else {
