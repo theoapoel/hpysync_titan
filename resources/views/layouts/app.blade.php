@@ -388,27 +388,8 @@
         @endif
         @endif
 
-        @if($canDelivery || $canDeliveryNotes || $canKitchen || $canStockRequest || $canRekapOrder || $canPullingOrder)
-        <div class="nav-section">Delivery & Dapur</div>
-        @if($canDelivery)
-        {!! $navItem(route('delivery-orders.index'), 'fas fa-truck', 'Delivery Order', request()->routeIs('delivery-orders.*')) !!}
-        @endif
-        @if($canDeliveryNotes)
-        {!! $navItem(route('delivery-notes.index'), 'fas fa-map-marker-alt', 'Delivery Notes', request()->routeIs('delivery-notes.*')) !!}
-        @endif
-        @if($canStockRequest)
-        {!! $navItem(route('stock-requests.index'), 'fas fa-clipboard-check', 'Permintaan FG', request()->routeIs('stock-requests.*')) !!}
-        @endif
-        @if($canPullingOrder)
-        {!! $navItem(route('pulling-order.index'), 'fas fa-list-check', 'Pulling Order', request()->routeIs('pulling-order.*')) !!}
-        @endif
-        @if($canRekapOrder)
-        {!! $navItem(route('rekap-order.index'), 'fas fa-layer-group', 'Rekap Order', request()->routeIs('rekap-order.*')) !!}
-        @endif
-        @if($canKitchen)
-        {!! $navItem(route('kitchen.index'), 'fas fa-utensils', 'Kitchen Monitor', request()->routeIs('kitchen.*')) !!}
-        @endif
-        @endif
+        {{-- Bagian Delivery & Dapur (Delivery Order, Delivery Notes, Permintaan FG, Pulling Order,
+             Rekap Order, Kitchen Monitor) tidak ditampilkan: Titan toko retail, bukan restoran. --}}
 
         @if($canSync || $canOnlineReport || $canMopReport || $canDoReport || $canSalesItemReport || $canDailySalesReport)
         <div class="nav-section">Integrasi</div>
