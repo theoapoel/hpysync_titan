@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Coupon;
 use App\Models\Product;
+use App\Models\ProductBatch;
 use App\Models\ProductStock;
 use App\Models\Category;
 use App\Models\Customer;
@@ -110,8 +111,22 @@ class PosController extends Controller
 
         $query = Product::active()->with('category')->inItemGroups('pos_item_groups');
 
+        // Stok per batch di warehouse kasir: untuk scan Batch No dan tampilan kedaluwarsa.
+        $warehouseId = Warehouse::getDefault()?->id;
+        $query->with(['batches' => fn ($q) => $q->where('warehouse_id', $warehouseId)->where('quantity', '>', 0)->fefo()]);
+
+        // Yang diketik/di-scan cocok persis dengan sebuah Batch No → produknya ikut tampil.
+        $matchedBatch = [];
+        if ($term && $warehouseId) {
+            $matchedBatch = ProductBatch::where('warehouse_id', $warehouseId)
+                ->where('batch_no', trim($term))
+                ->pluck('batch_no', 'product_id')->all();
+        }
+
         if ($term) {
-            $query->search($term);
+            $query->where(function ($q) use ($term, $matchedBatch) {
+                $q->search($term)->orWhereIn('id', array_keys($matchedBatch));
+            });
         }
 
         if ($categoryId) {
@@ -120,8 +135,17 @@ class PosController extends Controller
 
         $products = $query->limit(50)->get();
 
-        return response()->json($products->map(function ($p) {
+        return response()->json($products->map(function ($p) use ($matchedBatch) {
+            $batches = $p->batches->map(fn ($b) => [
+                'batch_no'    => $b->batch_no,
+                'expiry_date' => $b->expiry_date?->format('Y-m-d'),
+                'qty'         => $b->quantity,
+            ])->values();
+
             return [
+                'batches'        => $batches,
+                'expiry_date'    => $batches->pluck('expiry_date')->filter()->first(),
+                'matched_batch'  => $matchedBatch[$p->id] ?? null,
                 'id'             => $p->id,
                 'name'           => $p->name,
                 'sku'            => $p->sku,
@@ -183,6 +207,7 @@ class PosController extends Controller
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.price' => 'required|numeric|min:0',
+            'items.*.batch_no' => 'nullable|string|max:140',
             'payment_method' => 'required|string',
             'paid_amount' => 'required|numeric|min:0',
             'idempotency_key' => 'nullable|string|max:64',
@@ -248,10 +273,14 @@ class PosController extends Controller
                     }
                 }
 
+                $batchNo = trim((string) ($item['batch_no'] ?? '')) ?: null;
+                ProductBatch::reduceLocal($product->id, $defaultWarehouse?->id, (float) $qty, $batchNo);
+
                 $itemsData[] = [
                     'product_id' => $product->id,
                     'product_name' => $product->name,
                     'product_sku' => $product->sku,
+                    'batch_no' => $batchNo,
                     'price' => $price,
                     'cost_price' => $product->cost_price,
                     'quantity' => $qty,

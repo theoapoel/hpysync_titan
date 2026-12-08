@@ -10,6 +10,7 @@ use App\Models\DeliveryOrderPayment;
 use App\Models\DeliveryShipment;
 use App\Models\ErpSyncLog;
 use App\Models\Product;
+use App\Models\ProductBatch;
 use App\Models\ProductStock;
 use App\Models\Setting;
 use App\Models\Slice;
@@ -461,7 +462,7 @@ class ErpNextService
                 'rate' => $netRate,
                 'amount' => $netAmount,
                 'uom' => $item->product->unit ?? 'Nos',
-            ];
+            ] + ($item->batch_no ? ['batch_no' => $item->batch_no] : []);
         })->toArray();
 
         $total = (float) $transaction->total;
@@ -639,7 +640,11 @@ class ErpNextService
         $batchCodes = $this->getBatchTrackedItems($codes);
 
         if (!$batchCodes) {
-            return $items;
+            return array_map(function ($row) {
+                unset($row['batch_no']);
+
+                return $row;
+            }, $items);
         }
         if (!$warehouse) {
             throw new ErpBatchException('Warehouse default belum diatur, Batch No tidak bisa dipilih.');
@@ -652,11 +657,26 @@ class ErpNextService
         foreach ($items as $row) {
             $code = $row['item_code'];
             if (!in_array($code, $batchCodes, true)) {
+                unset($row['batch_no']);
                 $result[] = $row;
                 continue;
             }
 
             $available[$code] ??= $this->getAvailableBatches($code, $warehouse, $postingDate);
+
+            // Batch No hasil scan kasir dipakai apa adanya; stoknya dikurangi dari daftar
+            // supaya baris lain item yang sama tidak mengambil batch itu melebihi sisa.
+            if (! empty($row['batch_no'])) {
+                foreach ($available[$code] as &$batch) {
+                    if ($batch['batch_no'] === $row['batch_no']) {
+                        $batch['qty'] = max(0, $batch['qty'] - (float) $row['qty']);
+                    }
+                }
+                unset($batch);
+                $result[] = array_merge($row, ['use_serial_batch_fields' => 1]);
+                continue;
+            }
+
             $remaining = (float) $row['qty'];
 
             foreach ($available[$code] as &$batch) {
@@ -1582,6 +1602,85 @@ class ErpNextService
     }
 
     // =========================================================
+    // PULL STOK PER BATCH (warehouse kasir)
+    // =========================================================
+    /**
+     * Tarik Batch No, tanggal kedaluwarsa, dan qty per batch dari ERP HPY untuk
+     * warehouse kasir, lalu simpan di product_batches. Batch yang sudah tidak ada
+     * stoknya di ERP dihapus dari tabel lokal. Kegagalan tidak dilempar keluar:
+     * data batch hanya pelengkap tampilan, Batch No final tetap ditentukan saat sync.
+     */
+    public function pullBatches(): array
+    {
+        $warehouse = Warehouse::getDefault();
+        if (! $warehouse) {
+            return ['success' => false, 'error' => 'Warehouse default belum diatur.'];
+        }
+
+        try {
+            $products = Product::query()->get(['id', 'sku', 'erp_item_code']);
+            $byCode = [];
+            foreach ($products as $p) {
+                $byCode[$p->erp_item_code ?: $p->sku] = $p->id;
+            }
+
+            $tracked = [];
+            foreach (array_chunk(array_keys($byCode), 200) as $chunk) {
+                $tracked = array_merge($tracked, $this->getBatchTrackedItems($chunk));
+            }
+
+            $keep = [];
+            $count = 0;
+            foreach ($tracked as $code) {
+                $resp = $this->client->get('/api/method/erpnext.stock.doctype.batch.batch.get_batch_qty', [
+                    'query' => ['item_code' => $code, 'warehouse' => $warehouse->name],
+                ]);
+                $data = json_decode($resp->getBody()->getContents(), true);
+                $rows = is_array($data['message'] ?? null) ? $data['message'] : [];
+
+                $qtyMap = [];
+                foreach ($rows as $r) {
+                    if (is_array($r) && ! empty($r['batch_no']) && (float) ($r['qty'] ?? 0) > 0) {
+                        $qtyMap[$r['batch_no']] = ($qtyMap[$r['batch_no']] ?? 0) + (float) $r['qty'];
+                    }
+                }
+                if (! $qtyMap) {
+                    continue;
+                }
+
+                $resp = $this->client->get('/api/resource/Batch', [
+                    'query' => [
+                        'fields' => json_encode(['name', 'expiry_date']),
+                        'filters' => json_encode([['name', 'in', array_keys($qtyMap)]]),
+                        'limit_page_length' => count($qtyMap),
+                    ],
+                ]);
+                $data = json_decode($resp->getBody()->getContents(), true);
+                $expiry = array_column($data['data'] ?? [], 'expiry_date', 'name');
+
+                foreach ($qtyMap as $batchNo => $qty) {
+                    $batch = ProductBatch::updateOrCreate(
+                        ['product_id' => $byCode[$code], 'warehouse_id' => $warehouse->id, 'batch_no' => $batchNo],
+                        ['expiry_date' => $expiry[$batchNo] ?? null, 'quantity' => $qty]
+                    );
+                    $keep[] = $batch->id;
+                    $count++;
+                }
+            }
+
+            ProductBatch::where('warehouse_id', $warehouse->id)->whereNotIn('id', $keep)->delete();
+
+            return ['success' => true, 'items' => count($tracked), 'batches' => $count];
+
+        } catch (\Throwable $e) {
+            $error = $e instanceof RequestException ? $this->extractError($e) : $e->getMessage();
+            Log::warning('Gagal menarik stok per batch: '.$error);
+
+            return ['success' => false, 'error' => $error];
+        }
+    }
+
+    // =========================================================
     // PULL STOCK FROM BIN (filtered by warehouse name)
     // =========================================================
     public function pullStockFromBin(string $warehouseName, bool $kurangiKasir = true): array
@@ -1614,6 +1713,11 @@ class ErpNextService
                     }
                 }
                 unset($bin);
+            }
+
+            // Stok per Batch No ikut ditarik untuk warehouse kasir (scan batch, kedaluwarsa).
+            if (Warehouse::getDefault()?->name === $warehouseName) {
+                $this->pullBatches();
             }
 
             return ['success' => true, 'data' => $bins];

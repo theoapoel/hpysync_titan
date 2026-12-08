@@ -133,6 +133,11 @@ class ErpSyncController extends Controller
         return response()->json(['success' => true, 'reset' => $failed]);
     }
 
+    public function pullBatches()
+    {
+        return response()->json($this->erp->pullBatches());
+    }
+
     public function pullPaymentMethods()
     {
         $result = $this->erp->pullPosPaymentMethods();

@@ -4,7 +4,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TransactionItem extends Model {
     protected $fillable = [
-        'transaction_id','product_id','product_name','product_sku',
+        'transaction_id','product_id','product_name','product_sku','batch_no',
         'price','cost_price','quantity','discount_amount','tax_rate','tax_amount','subtotal'
     ];
     protected $casts = ['price'=>'decimal:2','cost_price'=>'decimal:2','subtotal'=>'decimal:2'];

@@ -477,7 +477,7 @@
             <div class="search-input-wrap">
                 <i class="fas fa-search search-icon"></i>
                 <input type="text" id="searchInput" class="search-input"
-                    placeholder="Cari menu atau scan barcode... (F3)" autocomplete="off">
+                    placeholder="Cari menu, scan barcode atau Batch No... (F3)" autocomplete="off">
             </div>
         </div>
 
@@ -782,7 +782,6 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-ghost" onclick="closeReceiptAndReset()"><i class="fas fa-times"></i> Tutup</button>
-            <button class="btn btn-warning" onclick="printKitchen()"><i class="fas fa-utensils"></i> Cetak Kitchen</button>
             <button class="btn btn-primary" onclick="printReceipt()"><i class="fas fa-print"></i> Cetak Struk</button>
             <button class="btn btn-success" onclick="closeReceiptAndReset()"><i class="fas fa-plus"></i> Pesanan Baru</button>
         </div>
@@ -796,6 +795,12 @@
 // STATE
 // ============================================================
 let cart = [];
+let cartSeq = 0; // nomor baris keranjang; satu produk bisa beberapa baris (beda Batch No)
+// Tanggal kedaluwarsa: tampilan dd/mm/yyyy dan warna menurut sisa hari.
+function fmtExp(d) { if (!d) return ''; const [y,m,dd] = d.split('-'); return dd + '/' + m + '/' + y; }
+function expDays(d) { return Math.floor((new Date(d + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000); }
+function expColor(d) { const n = expDays(d); return n < 0 ? 'var(--red)' : (n <= 30 ? '#E65100' : 'var(--text3)'); }
+function expLabel(d) { const n = expDays(d); return 'Exp ' + fmtExp(d) + (n < 0 ? ' (KEDALUWARSA)' : ''); }
 let selectedCustomer = null;
 // Ikuti tombol pertama dari HPYERP (yang tampil aktif tanpa diklik). Nilai tetap
 // 'cash' pernah terkirim apa adanya saat kasir tidak mengklik tombol tunai —
@@ -933,6 +938,7 @@ function renderProducts(products) {
         data-unit="${p.unit}" data-tax="${p.tax_rate}"
         data-track="${p.track_stock ? 1 : 0}" data-category="${p.category_id || ''}"
         data-erp-code="${p.erp_item_code || ''}"
+        data-expiry="${p.expiry_date || ''}"
         onclick="addToCart(this)"`;
 
     if (posProductDisplay === 'text') {
@@ -951,6 +957,7 @@ function renderProducts(products) {
                 <div style="flex:1;min-width:0;display:flex;align-items:center;gap:0;overflow:hidden">
                     <span style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${outOfStock(p)?'var(--text3)':'var(--text)'}">${p.name}</span>
                     ${stockInfo}
+                    ${p.expiry_date ? `<span style="margin-left:6px;font-size:10px;font-weight:700;white-space:nowrap;color:${expColor(p.expiry_date)}">${expLabel(p.expiry_date)}</span>` : ''}
                 </div>
                 <div style="text-align:right;flex-shrink:0">
                     <div style="font-size:14px;font-weight:900;color:${outOfStock(p)?'var(--text3)':'var(--primary)'}">Rp ${fmt(ep)}</div>
@@ -983,6 +990,7 @@ function renderProducts(products) {
                     <div class="product-stock ${p.is_low_stock?'stock-low':''}">
                         ${p.track_stock ? (p.stock<=0 ? '⚠ Stok Habis' : 'Stok: '+p.stock+' '+p.unit) : '∞ Tersedia'}
                     </div>
+                    ${p.expiry_date ? `<div style="font-size:10px;font-weight:700;margin-top:2px;color:${expColor(p.expiry_date)}">${expLabel(p.expiry_date)}</div>` : ''}
                 </div>
             </div>`;
         }).join('');
@@ -1037,10 +1045,15 @@ document.getElementById('searchInput').addEventListener('keydown', async functio
     const key = term.toLowerCase();
     const exact = products.filter(p =>
         (p.barcode || '').toLowerCase() === key || (p.sku || '').toLowerCase() === key
+        || (p.matched_batch || '').toLowerCase() === key
     );
 
     if (exact.length === 1) {
-        addProductToCart(exact[0]);
+        // Scan Batch No: baris keranjang dikunci ke batch itu beserta kedaluwarsanya.
+        const hit = exact[0];
+        const scanned = (hit.matched_batch || '').toLowerCase() === key
+            ? (hit.batches || []).find(b => b.batch_no.toLowerCase() === key) : null;
+        addProductToCart(hit, scanned);
         this.value = '';
         loadProducts(currentCategoryFilter);
         return;
@@ -1053,8 +1066,11 @@ document.getElementById('searchInput').addEventListener('keydown', async functio
 });
 
 // Jembatan dari objek produk (hasil scan) ke addToCart yang membaca data-* kartu produk.
-function addProductToCart(p) {
+function addProductToCart(p, batch = null) {
     addToCart({ dataset: {
+        batch:      batch ? batch.batch_no : '',
+        expiry:     batch ? (batch.expiry_date || '') : (p.expiry_date || ''),
+        batchQty:   batch ? batch.qty : '',
         id:         p.id,
         name:       p.name,
         price:      p.price,
@@ -1081,9 +1097,11 @@ function addToCart(el) {
     const track = el.dataset.track === '1';
     const stock = parseInt(el.dataset.stock);
     if (track && stock <= 0) { toast('⚠ Stok habis! Penjualan tetap diproses.', 'warn'); }
-    const existing = cart.find(i => i.id === id);
+    const batch = el.dataset.batch || '';
+    const existing = cart.find(i => i.id === id && (i.batch || '') === batch);
     if (existing) {
         existing.qty++;
+        if (batch && existing.batchQty !== '' && existing.qty > existing.batchQty) toast('⚠ Melebihi stok batch ' + batch + ' (' + existing.batchQty + ')', 'warn');
         // Update price if delivery platform is active (in case platform changed after adding)
         const dp = getDeliveryPrice(existing.erpItemCode);
         if (dp !== null) existing.price = dp;
@@ -1093,7 +1111,10 @@ function addToCart(el) {
         const erpCode    = el.dataset.erpCode || '';
         const dp         = getDeliveryPrice(erpCode);
         // Item baru diletakkan paling atas keranjang (memudahkan lihat hasil scan terbaru)
+        if (el.dataset.expiry && expDays(el.dataset.expiry) < 0) toast('⚠ ' + (batch ? 'Batch ' + batch : 'Batch terdekat') + ' sudah kedaluwarsa (' + fmtExp(el.dataset.expiry) + ')', 'warn');
         cart.unshift({
+            cid: ++cartSeq, batch, expiry: el.dataset.expiry || '',
+            batchQty: batch && el.dataset.batchQty !== '' && el.dataset.batchQty !== undefined ? parseFloat(el.dataset.batchQty) : '',
             id, name: el.dataset.name,
             price: dp !== null ? dp : basePrice,
             basePrice,
@@ -1107,12 +1128,12 @@ function addToCart(el) {
 }
 
 function removeFromCart(id) {
-    cart = cart.filter(i => i.id !== id);
+    cart = cart.filter(i => i.cid !== id);
     renderCart();
 }
 
 function updateQty(id, delta) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     const newQty = item.qty + delta;
     if (newQty <= 0) { removeFromCart(id); return; }
@@ -1122,7 +1143,7 @@ function updateQty(id, delta) {
 }
 
 function setQty(id, val) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     const qty = parseInt(val) || 1;
     if (item.track && qty > item.stock) { toast('⚠ Melebihi stok tersedia!', 'warn'); }
@@ -1131,7 +1152,7 @@ function setQty(id, val) {
 }
 
 function setPrice(id, val) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     const price = parseFloat(val) || 0;
     if (price < 0) return;
@@ -1154,6 +1175,9 @@ function renderCart() {
     const container = document.getElementById('cartItems');
     const empty = document.getElementById('cartEmpty');
     const countEl = document.getElementById('orderCount');
+
+    // Keranjang hasil "tahan pesanan" versi lama belum punya cid.
+    cart.forEach(i => { if (!i.cid) i.cid = ++cartSeq; else cartSeq = Math.max(cartSeq, i.cid); });
 
     const totalItems = cart.reduce((s, i) => s + i.qty, 0);
     countEl.textContent = totalItems + ' item';
@@ -1185,28 +1209,29 @@ function renderCart() {
                     <div class="cart-item-name" style="flex:1">${item.name}</div>
                     ${hasDisc ? `<span style="font-size:10px;font-weight:800;background:var(--red-light);color:var(--red);padding:2px 6px;border-radius:10px;white-space:nowrap">-Rp ${fmt(item.discount)}</span>` : ''}
                 </div>
+                ${(item.batch || item.expiry) ? `<div style="font-size:11px;font-weight:700;margin-top:2px;color:${item.expiry ? expColor(item.expiry) : 'var(--text3)'}"><i class="fas fa-layer-group" style="font-size:10px"></i> ${item.batch ? 'Batch ' + item.batch : 'Batch otomatis (FEFO)'}${item.expiry ? ' · ' + expLabel(item.expiry) : ''}</div>` : ''}
                 ${hasNote ? `<div class="cart-item-note"><i class="fas fa-sticky-note" style="color:var(--secondary);font-size:10px"></i> ${item.note}</div>` : ''}
                 <div class="cart-item-controls">
-                    <button class="qty-btn" onclick="updateQty(${item.id},-1)">−</button>
-                    <input class="qty-input" type="number" value="${item.qty}" min="1" onchange="setQty(${item.id},this.value)">
-                    <button class="qty-btn" onclick="updateQty(${item.id},1)">+</button>
+                    <button class="qty-btn" onclick="updateQty(${item.cid},-1)">−</button>
+                    <input class="qty-input" type="number" value="${item.qty}" min="1" onchange="setQty(${item.cid},this.value)">
+                    <button class="qty-btn" onclick="updateQty(${item.cid},1)">+</button>
                     <span style="font-size:11px;color:var(--text3)">×</span>
                     <div style="position:relative;display:inline-flex;align-items:center">
                         <span style="position:absolute;left:9px;font-size:11px;color:var(--text3);pointer-events:none">Rp</span>
-                        <input type="number" min="0" value="${item.price}" onchange="setPrice(${item.id},this.value)" onclick="this.select()"
+                        <input type="number" min="0" value="${item.price}" onchange="setPrice(${item.cid},this.value)" onclick="this.select()"
                             style="width:110px;padding:4px 8px 4px 28px;border:2px solid var(--primary);border-radius:8px;font-size:14px;font-weight:800;font-family:'Roboto Mono',monospace;color:var(--primary)">
                     </div>
-                    <button onclick="openItemNote(${item.id})" class="note-btn ${hasNote?'has-note':''}">
+                    <button onclick="openItemNote(${item.cid})" class="note-btn ${hasNote?'has-note':''}">
                         <i class="fas fa-sticky-note"></i> ${hasNote ? 'Catatan' : 'Catat'}
                     </button>
-                    <button onclick="openItemDiscount(${item.id})"
+                    <button onclick="openItemDiscount(${item.cid})"
                         style="padding:3px 8px;border-radius:8px;font-size:11px;font-weight:800;border:1px solid ${hasDisc?'var(--red)':'var(--border)'};background:${hasDisc?'var(--red-light)':'var(--surface2)'};color:${hasDisc?'var(--red)':'var(--text2)'};cursor:pointer;font-family:'Nunito',sans-serif">
                         <i class="fas fa-tag"></i> Diskon
                     </button>
                 </div>
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-                <i class="fas fa-times cart-item-remove" onclick="removeFromCart(${item.id})"></i>
+                <i class="fas fa-times cart-item-remove" onclick="removeFromCart(${item.cid})"></i>
                 ${hasDisc ? `<span style="font-size:11px;color:var(--text3);text-decoration:line-through">Rp ${fmt(gross)}</span>` : ''}
                 <span class="cart-item-subtotal" style="${hasDisc?'color:var(--red)':''}">Rp ${fmt(subtotal)}</span>
             </div>
@@ -1223,7 +1248,7 @@ function renderCart() {
 // ITEM NOTE
 // ============================================================
 function openItemNote(id) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     noteItemId = id;
     document.getElementById('noteItemName').textContent = item.name;
@@ -1233,14 +1258,14 @@ function openItemNote(id) {
 }
 
 function applyItemNote() {
-    const item = cart.find(i => i.id === noteItemId);
+    const item = cart.find(i => i.cid === noteItemId);
     if (item) { item.note = document.getElementById('noteText').value.trim(); }
     closeModal('itemNoteModal');
     renderCart();
 }
 
 function clearItemNote() {
-    const item = cart.find(i => i.id === noteItemId);
+    const item = cart.find(i => i.cid === noteItemId);
     if (item) { item.note = ''; }
     closeModal('itemNoteModal');
     renderCart();
@@ -1250,7 +1275,7 @@ function clearItemNote() {
 // ITEM DISCOUNT
 // ============================================================
 function openItemDiscount(id) {
-    const item = cart.find(i => i.id === id);
+    const item = cart.find(i => i.cid === id);
     if (!item) return;
     discItemId = id;
     document.getElementById('discItemName').textContent = item.name;
@@ -1262,7 +1287,7 @@ function openItemDiscount(id) {
 }
 
 function syncDiscModal(mode) {
-    const item = cart.find(i => i.id === discItemId);
+    const item = cart.find(i => i.cid === discItemId);
     if (!item) return;
     const gross = item.price * item.qty;
     if (mode === 'amt') {
@@ -1291,7 +1316,7 @@ function updateDiscPreview(item) {
 }
 
 function applyItemDiscount() {
-    const item = cart.find(i => i.id === discItemId);
+    const item = cart.find(i => i.cid === discItemId);
     if (!item) return;
     const gross = item.price * item.qty;
     const amt   = parseFloat(document.getElementById('discItemAmt').value) || 0;
@@ -1305,7 +1330,7 @@ function applyItemDiscount() {
 }
 
 function clearItemDiscount() {
-    const item = cart.find(i => i.id === discItemId);
+    const item = cart.find(i => i.cid === discItemId);
     if (item) { item.discount = 0; item.discountPct = 0; }
     closeModal('itemDiscountModal');
     renderCart();
@@ -1642,7 +1667,7 @@ async function processCheckout() {
 
     const payload = {
         idempotency_key: checkoutKey,
-        items: cart.map(i => ({ product_id: i.id, quantity: i.qty, price: i.price, discount_amount: i.discount, note: i.note || '' })),
+        items: cart.map(i => ({ product_id: i.id, quantity: i.qty, price: i.price, discount_amount: i.discount, note: i.note || '', batch_no: i.batch || null })),
         customer_id: selectedCustomer?.id || null,
         payment_method: selectedPayment,
         paid_amount: paid,

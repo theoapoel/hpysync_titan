@@ -368,6 +368,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/retry-failed', [ErpSyncController::class, 'retryFailed'])->name('retry');
             Route::post('/pull-products', [ErpSyncController::class, 'pullProducts'])->name('pull-products');
             Route::post('/pull-payment-methods', [ErpSyncController::class, 'pullPaymentMethods'])->name('pull-payment-methods');
+            Route::post('/pull-batches', [ErpSyncController::class, 'pullBatches'])->name('pull-batches');
             Route::post('/pull-users', [ErpSyncController::class, 'pullUsers'])->name('pull-users');
             Route::post('/pull-delivery-prices', [ErpSyncController::class, 'pullDeliveryPrices'])->name('pull-delivery-prices');
             Route::post('/pull-coupons', [ErpSyncController::class, 'pullCoupons'])->name('pull-coupons');

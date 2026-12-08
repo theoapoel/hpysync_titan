@@ -395,6 +395,9 @@
                     <button class="btn btn-outline" onclick="pullPaymentMethods()" id="pullPaymentBtn" style="color:#34A853;border-color:#34A853">
                         <i class="fas fa-credit-card"></i> Pull Payment Methods
                     </button>
+                    <button class="btn btn-outline" onclick="pullBatches()" id="pullBatchesBtn" style="color:#E37400;border-color:#E37400">
+                        <i class="fas fa-layer-group"></i> Pull Batch &amp; Kedaluwarsa
+                    </button>
                     <button class="btn btn-outline" onclick="pullUsers()" id="pullUsersBtn" style="color:#4285F4;border-color:#4285F4">
                         <i class="fas fa-users"></i> Pull User dari POS Profile
                     </button>
@@ -633,6 +636,25 @@ async function syncSingle(id, btn) {
     toast(data.success ? 'Berhasil disync: ' + data.docname : 'Gagal: ' + data.error, data.success ? 'success' : 'error');
     if (data.success) setTimeout(() => location.reload(), 1000);
     else { btn.innerHTML = '<i class="fas fa-sync-alt"></i> Retry'; btn.disabled = false; }
+}
+
+async function pullBatches() {
+    const btn = document.getElementById('pullBatchesBtn');
+    btn.innerHTML = '<span class="spinner"></span> Menarik...';
+    btn.disabled = true;
+    try {
+        const resp = await fetch('{{ route("sync.pull-batches") }}', {
+            method:'POST',
+            headers:{'X-CSRF-TOKEN':'{{ csrf_token() }}','Accept':'application/json'}
+        });
+        const data = await resp.json();
+        if (data.success) toast(`Batch ditarik: ${data.batches} batch dari ${data.items} item ber-batch`, 'success');
+        else toast('Gagal: ' + (data.error || 'Error'), 'error');
+    } catch(e) {
+        toast('Error: ' + e.message, 'error');
+    }
+    btn.innerHTML = '<i class="fas fa-layer-group"></i> Pull Batch &amp; Kedaluwarsa';
+    btn.disabled = false;
 }
 
 async function pullPaymentMethods() {

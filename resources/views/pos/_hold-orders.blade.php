@@ -286,7 +286,6 @@
                 </div>
                 <div class="held-card-actions">
                     <button class="held-act recall" onclick="recallHeldOrder(${h.id})"><i class="fas fa-play"></i> Panggil</button>
-                    <button class="held-act kitchen" onclick="printHeldKitchen(${h.id})" title="Cetak struk dapur"><i class="fas fa-utensils"></i> Dapur</button>
                     <button class="held-act del" onclick="deleteHeldOrder(${h.id})"><i class="fas fa-trash"></i></button>
                 </div>
             </div>`;
@@ -312,8 +311,6 @@
         group.innerHTML =
             '<button type="button" class="hold-pill hold-do" onclick="holdCurrentOrder()" title="Tahan pesanan ini">' +
                 '<i class="fas fa-pause"></i> Tahan</button>' +
-            '<button type="button" class="hold-pill hold-kitchen" onclick="printCurrentKitchen()" title="Cetak struk dapur (belum disubmit)">' +
-                '<i class="fas fa-utensils"></i> Dapur</button>' +
             '<button type="button" class="hold-pill hold-recall" id="heldRecallBtn" onclick="openHeldOrders()" style="display:none" title="Pesanan yang ditahan">' +
                 '<i class="fas fa-list"></i> Ditahan <span class="hold-count" id="heldCount">0</span></button>';
         anchor.insertAdjacentElement('afterend', group);
