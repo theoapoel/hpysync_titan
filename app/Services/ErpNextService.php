@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ErpBatchException;
 use App\Models\Transaction;
 use App\Models\Customer;
 use App\Models\ProductStock;
@@ -68,9 +69,10 @@ class ErpNextService
     // =========================================================
     public function syncTransaction(Transaction $transaction): array
     {
-        $payload = $this->buildPosInvoicePayload($transaction);
+        $payload = null;
 
         try {
+            $payload  = $this->buildPosInvoicePayload($transaction);
             $response = $this->client->post('/api/resource/POS Invoice', [
                 'json' => $payload
             ]);
@@ -94,8 +96,8 @@ class ErpNextService
 
             return ['success' => true, 'docname' => $docname];
 
-        } catch (RequestException $e) {
-            $errorBody = $this->extractError($e);
+        } catch (RequestException | ErpBatchException $e) {
+            $errorBody = $e instanceof RequestException ? $this->extractError($e) : $e->getMessage();
 
             $transaction->update([
                 'erp_sync_status' => 'failed',
@@ -150,6 +152,9 @@ class ErpNextService
         }
 
         $defaultWarehouse = Warehouse::getDefault()?->name;
+
+        // Item ber-batch: pilih Batch No otomatis (FEFO) dari stok warehouse default.
+        $items = $this->assignBatches($items, $defaultWarehouse, $transaction->created_at->format('Y-m-d'));
 
         $payload = [
             'doctype'                        => 'POS Invoice',
@@ -206,6 +211,169 @@ class ErpNextService
         }
 
         return $payload;
+    }
+
+    // =========================================================
+    // BATCH NO OTOMATIS (FEFO) UNTUK POS INVOICE — ERPNext v15
+    // =========================================================
+    /**
+     * Isi batch_no pada baris item yang has_batch_no = 1. Batch dipilih FEFO
+     * (kedaluwarsa terdekat dulu) dari stok warehouse; bila satu batch tidak
+     * cukup, baris dipecah per batch. Item tanpa batch tidak diubah.
+     *
+     * @throws ErpBatchException bila stok batch tidak mencukupi
+     */
+    private function assignBatches(array $items, ?string $warehouse, string $postingDate): array
+    {
+        $codes      = array_values(array_unique(array_column($items, 'item_code')));
+        $batchCodes = $this->getBatchTrackedItems($codes);
+
+        if (!$batchCodes) {
+            return $items;
+        }
+        if (!$warehouse) {
+            throw new ErpBatchException('Warehouse default belum diatur, Batch No tidak bisa dipilih.');
+        }
+
+        $eps       = 0.000001;
+        $available = []; // item_code => sisa stok per batch, dipakai bersama antar baris
+        $result    = [];
+
+        foreach ($items as $row) {
+            $code = $row['item_code'];
+            if (!in_array($code, $batchCodes, true)) {
+                $result[] = $row;
+                continue;
+            }
+
+            $available[$code] ??= $this->getAvailableBatches($code, $warehouse, $postingDate);
+            $remaining = (float) $row['qty'];
+
+            foreach ($available[$code] as &$batch) {
+                if ($remaining <= $eps) {
+                    break;
+                }
+                if ($batch['qty'] <= $eps) {
+                    continue;
+                }
+
+                $take          = round(min($remaining, $batch['qty']), 6);
+                $batch['qty'] -= $take;
+                $remaining    -= $take;
+
+                $result[] = array_merge($row, [
+                    'qty'                     => $take,
+                    'amount'                  => $row['rate'] * $take,
+                    'use_serial_batch_fields' => 1,
+                    'batch_no'                => $batch['batch_no'],
+                ]);
+            }
+            unset($batch);
+
+            if ($remaining > $eps) {
+                throw new ErpBatchException(
+                    "Stok batch tidak cukup untuk item {$code} di {$warehouse}: "
+                    . "butuh {$row['qty']}, kurang {$remaining}."
+                );
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Dari daftar item code, kembalikan yang has_batch_no = 1 di ERP.
+     * Hasil per item di-cache 10 menit.
+     */
+    private function getBatchTrackedItems(array $codes): array
+    {
+        $cache   = \Illuminate\Support\Facades\Cache::class;
+        $key     = fn ($code) => 'erp_item_has_batch_' . md5($code);
+        $flags   = [];
+        $unknown = [];
+
+        foreach ($codes as $code) {
+            $cached = $cache::get($key($code));
+            if ($cached === null) {
+                $unknown[] = $code;
+            } else {
+                $flags[$code] = (bool) $cached;
+            }
+        }
+
+        if ($unknown) {
+            $resp = $this->client->get('/api/resource/Item', [
+                'query' => [
+                    'fields'            => json_encode(['name']),
+                    'filters'           => json_encode([['name', 'in', $unknown], ['has_batch_no', '=', 1]]),
+                    'limit_page_length' => count($unknown),
+                ],
+            ]);
+            $data    = json_decode($resp->getBody()->getContents(), true);
+            $tracked = array_column($data['data'] ?? [], 'name');
+
+            foreach ($unknown as $code) {
+                $flags[$code] = in_array($code, $tracked, true);
+                $cache::put($key($code), (int) $flags[$code], 600);
+            }
+        }
+
+        return array_keys(array_filter($flags));
+    }
+
+    /**
+     * Batch yang masih ada stoknya di warehouse, urut FEFO: expiry terdekat dulu,
+     * batch tanpa expiry paling akhir, lalu yang paling lama dibuat.
+     * Batch yang sudah kedaluwarsa pada tanggal posting dilewati.
+     *
+     * @return array<int, array{batch_no: string, qty: float}>
+     */
+    private function getAvailableBatches(string $itemCode, string $warehouse, string $postingDate): array
+    {
+        // get_batch_qty v15 sudah memperhitungkan qty yang direservasi POS Invoice
+        // lain yang belum dikonsolidasi.
+        $resp = $this->client->get('/api/method/erpnext.stock.doctype.batch.batch.get_batch_qty', [
+            'query' => ['item_code' => $itemCode, 'warehouse' => $warehouse],
+        ]);
+        $data = json_decode($resp->getBody()->getContents(), true);
+        $rows = is_array($data['message'] ?? null) ? $data['message'] : [];
+
+        $qtyMap = [];
+        foreach ($rows as $r) {
+            if (is_array($r) && !empty($r['batch_no']) && (float) ($r['qty'] ?? 0) > 0) {
+                $qtyMap[$r['batch_no']] = ($qtyMap[$r['batch_no']] ?? 0) + (float) $r['qty'];
+            }
+        }
+        if (!$qtyMap) {
+            return [];
+        }
+
+        $resp = $this->client->get('/api/resource/Batch', [
+            'query' => [
+                'fields'            => json_encode(['name', 'expiry_date', 'manufacturing_date', 'creation', 'disabled']),
+                'filters'           => json_encode([['name', 'in', array_keys($qtyMap)]]),
+                'limit_page_length' => count($qtyMap),
+            ],
+        ]);
+        $data = json_decode($resp->getBody()->getContents(), true);
+
+        $batches = [];
+        foreach ($data['data'] ?? [] as $b) {
+            $expiry = $b['expiry_date'] ?? null;
+            if (!empty($b['disabled']) || ($expiry && $expiry < $postingDate)) {
+                continue;
+            }
+            $batches[] = [
+                'batch_no' => $b['name'],
+                'qty'      => $qtyMap[$b['name']],
+                'expiry'   => $expiry ?: '9999-12-31',
+                'age'      => ($b['manufacturing_date'] ?? null) ?: substr((string) ($b['creation'] ?? ''), 0, 10),
+            ];
+        }
+
+        usort($batches, fn ($a, $b) => [$a['expiry'], $a['age'], $a['batch_no']] <=> [$b['expiry'], $b['age'], $b['batch_no']]);
+
+        return array_map(fn ($b) => ['batch_no' => $b['batch_no'], 'qty' => $b['qty']], $batches);
     }
 
     /**
