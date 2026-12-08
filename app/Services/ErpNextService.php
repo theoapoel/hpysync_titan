@@ -983,6 +983,67 @@ class ErpNextService
     }
 
     // =========================================================
+    // LOGIN USER KE ERP HPY (login online HPYSync)
+    // =========================================================
+    public function loginUser(string $email, string $password): array
+    {
+        if (empty($this->baseUrl)) {
+            return ['success' => false, 'erp_unavailable' => true, 'error' => 'URL ERP HPY belum dikonfigurasi.'];
+        }
+
+        try {
+            $client = new Client([
+                'base_uri' => $this->baseUrl,
+                'timeout' => 15,
+                'verify' => false,
+                'http_errors' => false,
+            ]);
+
+            $response = $client->post('/api/method/login', [
+                'json' => ['usr' => $email, 'pwd' => $password],
+            ]);
+
+            $status = $response->getStatusCode();
+            $data = json_decode($response->getBody()->getContents(), true);
+
+            if ($status === 200 && ($data['message'] ?? '') === 'Logged In') {
+                return [
+                    'success' => true,
+                    'full_name' => $data['full_name'] ?? $email,
+                ];
+            }
+
+            return ['success' => false, 'error' => 'Email atau password ERP HPY salah.'];
+
+        } catch (\Exception $e) {
+            return ['success' => false, 'erp_unavailable' => true, 'error' => 'Tidak dapat menghubungi server ERP HPY: '.$e->getMessage()];
+        }
+    }
+
+    public function getUserInfo(string $email): array
+    {
+        try {
+            $resp = $this->client->get('/api/resource/User/'.rawurlencode($email));
+            $data = json_decode($resp->getBody()->getContents(), true);
+            $erpUser = $data['data'] ?? null;
+
+            if (! $erpUser) {
+                return ['success' => false, 'error' => 'User tidak ditemukan di ERP HPY.'];
+            }
+
+            $roles = array_column($erpUser['roles'] ?? [], 'role');
+
+            return [
+                'success' => true,
+                'full_name' => $erpUser['full_name'] ?? $email,
+                'roles' => $roles,
+            ];
+        } catch (\Exception $e) {
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    // =========================================================
     // VERIFY SYSTEM MANAGER (untuk Factory Reset)
     // =========================================================
     public function verifySystemManager(string $username, string $password): array

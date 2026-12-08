@@ -10,17 +10,106 @@ use App\Http\Controllers\{
 };
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\ErpNextService;
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::get('/login', fn() => view('auth.login'))->name('login')->middleware('guest');
-Route::post('/login', function (\Illuminate\Http\Request $req) {
-    $creds = $req->validate(['email' => 'required|email', 'password' => 'required']);
-    if (Auth::attempt($creds, $req->remember)) {
+Route::post('/login', function (Request $req) {
+    $req->validate(['email' => 'required|email']);
+    $mode = $req->input('mode', 'online');
+
+    // ── MODE OFFLINE: verifikasi PIN lokal ──────────────────────
+    if ($mode === 'pin') {
+        $req->validate(['pin' => 'required|digits:6']);
+
+        $user = User::where('email', $req->email)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $user || $user->pin !== $req->pin) {
+            return back()
+                ->withInput($req->only('email', 'mode'))
+                ->withErrors(['pin' => 'Email atau PIN tidak valid.']);
+        }
+
+        Auth::login($user, false);
         $req->session()->regenerate();
-        $landing = Auth::user()->role === 'cashier' ? route('pos.index') : route('dashboard');
+        $landing = match ($user->role) {
+            'cashier' => route('pos.index'),
+            default => route('dashboard'),
+        };
+
         return redirect()->intended($landing);
     }
-    return back()->withErrors(['email' => 'Email atau password salah.'])->onlyInput('email');
+
+    // ── MODE ONLINE: verifikasi password ke ERP HPY ─────────────
+    $req->validate(['password' => 'required']);
+
+    $erp = new ErpNextService;
+    $result = $erp->loginUser($req->email, $req->password);
+
+    if (! $result['success']) {
+        if (! empty($result['erp_unavailable'])) {
+            return back()
+                ->withInput($req->only('email'))
+                ->withErrors(['email' => 'Server ERP HPY tidak dapat dihubungi. Gunakan login offline dengan PIN.']);
+        }
+
+        return back()
+            ->withInput($req->only('email'))
+            ->withErrors(['email' => $result['error']]);
+    }
+
+    $user = User::where('email', $req->email)->first();
+
+    if (! $user) {
+        // Auto-create: ambil detail role dari ERP HPY jika API key sudah dikonfigurasi
+        $role = 'cashier';
+        $apiKey = Setting::get('erpnext_api_key');
+        if ($apiKey) {
+            $info = $erp->getUserInfo($req->email);
+            if ($info['success']) {
+                $roleNames = $info['roles'] ?? [];
+                if (in_array('System Manager', $roleNames)) {
+                    $role = 'admin';
+                } elseif (in_array('POS Manager', $roleNames)) {
+                    $role = 'manager';
+                }
+            }
+        } elseif (User::count() === 0) {
+            // Tidak ada user sama sekali → user pertama jadi admin (bootstrap)
+            $role = 'admin';
+        }
+
+        $user = User::create([
+            'name' => $result['full_name'],
+            'email' => $req->email,
+            'erp_user_name' => $req->email,
+            'password' => Hash::make(Str::random(32)),
+            'role' => $role,
+            'is_active' => true,
+        ]);
+    }
+
+    if (! $user->is_active) {
+        return back()
+            ->withInput($req->only('email'))
+            ->withErrors(['email' => 'Akun Anda dinonaktifkan. Hubungi administrator.']);
+    }
+
+    Auth::login($user, $req->boolean('remember'));
+    $req->session()->regenerate();
+    $landing = match ($user->role) {
+        'cashier' => route('pos.index'),
+        default => route('dashboard'),
+    };
+
+    return redirect()->intended($landing);
 })->name('login.post');
 
 Route::post('/logout', function (\Illuminate\Http\Request $req) {

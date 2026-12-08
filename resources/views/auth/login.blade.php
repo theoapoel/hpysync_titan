@@ -408,7 +408,6 @@
                 <img src="{{ asset('images/happypos.png') }}" alt="HPYSync"
     style="max-width:100%;max-height:100%;object-fit:contain;">
             </div>
-            
             <div class="left-sub">Integrated Hybrid POS & ERP</div>
         </div>
         <ul class="feature-list">
@@ -474,8 +473,14 @@
                     <i class="fas fa-bolt"></i> Integrated POS & ERP
                 </div>
                 <h2>Kasir tetap jalan,<br>walau internet mati</h2>
-                <p>Masuk untuk mulai mengelola transaksi, stok, dan sinkronisasi ERP Anda.</p>
+                <p>Gunakan email &amp; password akun <strong>ERP HPY</strong> Anda untuk masuk.</p>
             </div>
+            @if(session('setup_done'))
+            <div style="background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:10px;padding:12px 16px;margin-bottom:20px;font-size:13px;font-family:'Inter',sans-serif;display:flex;align-items:center;gap:8px">
+                <i class="fas fa-check-circle"></i> {{ session('setup_done') }}
+            </div>
+            @endif
+
             @if($errors->any())
             <div class="error-msg">
                 <i class="fas fa-exclamation-circle"></i>
@@ -483,8 +488,10 @@
             </div>
             @endif
 
-            <form method="POST" action="{{ route('login.post') }}">
+            <form method="POST" action="{{ route('login.post') }}" id="loginForm">
                 @csrf
+                <input type="hidden" name="mode" id="loginMode" value="{{ old('mode', 'online') }}">
+
                 <div class="form-group">
                     <label class="form-label">Email</label>
                     <div class="input-wrap">
@@ -494,28 +501,98 @@
                             value="{{ old('email') }}" required autofocus>
                     </div>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Password</label>
+
+                {{-- Online: Password --}}
+                <div class="form-group" id="passwordGroup" style="{{ old('mode') === 'pin' ? 'display:none' : '' }}">
+                    <label class="form-label">Password ERP HPY</label>
                     <div class="input-wrap">
                         <i class="fas fa-lock input-icon"></i>
-                        <input type="password" name="password" class="form-input"
-                            placeholder="••••••••" required>
+                        <input type="password" name="password" id="passwordInput" class="form-input"
+                            placeholder="••••••••" {{ old('mode') !== 'pin' ? 'required' : '' }}>
                     </div>
                 </div>
-                {{-- <button type="submit" class="btn-login">
-                    <i class="fas fa-sign-in-alt"></i>
-                    Masuk ke Kasir
-                </button> --}}
-                <button type="submit" class="btn-login">
-                    <i class="fas fa-sign-in-alt"></i>
-                    Masuk
+
+                {{-- Offline: PIN --}}
+                <div class="form-group" id="pinGroup" style="{{ old('mode') === 'pin' ? '' : 'display:none' }}">
+                    <label class="form-label">PIN Kasir <span style="font-weight:400;color:#9CA3AF">(6 digit)</span></label>
+                    <div class="input-wrap">
+                        <i class="fas fa-hashtag input-icon"></i>
+                        <input type="text" name="pin" id="pinInput" class="form-input"
+                            placeholder="••••••" maxlength="6" inputmode="numeric" pattern="[0-9]{6}"
+                            {{ old('mode') === 'pin' ? 'required' : '' }}
+                            value="{{ old('pin') }}">
+                    </div>
+                    @error('pin')
+                        <p style="font-size:12px;color:#DC2626;margin-top:4px">{{ $message }}</p>
+                    @enderror
+                    <p style="font-size:12px;color:#9CA3AF;margin-top:4px">
+                        <i class="fas fa-wifi-slash"></i> Mode offline — tidak memerlukan koneksi internet
+                    </p>
+                </div>
+
+                <button type="submit" class="btn-login" id="submitBtn">
+                    <i class="fas fa-sign-in-alt" id="submitIcon"></i>
+                    <span id="submitLabel">Masuk</span>
                 </button>
+
+                {{-- Toggle mode --}}
+                <div style="text-align:center;margin-top:16px">
+                    <button type="button" id="toggleModeBtn" onclick="toggleMode()"
+                        style="background:none;border:none;cursor:pointer;font-size:13px;font-family:'Inter',sans-serif;color:#6B7280;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;transition:all .2s">
+                        <i class="fas fa-wifi-slash" id="toggleIcon"></i>
+                        <span id="toggleLabel">Login offline dengan PIN</span>
+                    </button>
+                </div>
+
                 <div class="trust-line">
-                    <span><i class="fas fa-bolt"></i> Tetap berjalan online & offline</span>
+                    <span><i class="fas fa-bolt"></i> Online: password ERP HPY</span>
                     <span class="trust-dot">•</span>
-                    <span><i class="fas fa-lock"></i> Data aman & tersinkron otomatis</span>
+                    <span><i class="fas fa-lock"></i> Offline: PIN 6 digit</span>
                 </div>
             </form>
+
+            <script>
+            // Inisialisasi dari old('mode') jika ada error validasi
+            (function() {
+                const mode = document.getElementById('loginMode').value;
+                if (mode === 'pin') _applyPinMode();
+                else _applyOnlineMode();
+            })();
+
+            function toggleMode() {
+                const current = document.getElementById('loginMode').value;
+                if (current === 'online') _applyPinMode();
+                else _applyOnlineMode();
+            }
+
+            function _applyPinMode() {
+                document.getElementById('loginMode').value = 'pin';
+                document.getElementById('passwordGroup').style.display = 'none';
+                document.getElementById('pinGroup').style.display = '';
+                document.getElementById('passwordInput').removeAttribute('required');
+                document.getElementById('pinInput').setAttribute('required', '');
+                document.getElementById('submitIcon').className = 'fas fa-key';
+                document.getElementById('submitLabel').textContent = 'Masuk Offline';
+                document.getElementById('submitBtn').style.background = '#374151';
+                document.getElementById('toggleIcon').className = 'fas fa-wifi';
+                document.getElementById('toggleLabel').textContent = 'Login online dengan password ERP HPY';
+                document.getElementById('toggleModeBtn').style.color = '#4285F4';
+            }
+
+            function _applyOnlineMode() {
+                document.getElementById('loginMode').value = 'online';
+                document.getElementById('passwordGroup').style.display = '';
+                document.getElementById('pinGroup').style.display = 'none';
+                document.getElementById('pinInput').removeAttribute('required');
+                document.getElementById('passwordInput').setAttribute('required', '');
+                document.getElementById('submitIcon').className = 'fas fa-sign-in-alt';
+                document.getElementById('submitLabel').textContent = 'Masuk';
+                document.getElementById('submitBtn').style.background = '';
+                document.getElementById('toggleIcon').className = 'fas fa-wifi-slash';
+                document.getElementById('toggleLabel').textContent = 'Login offline dengan PIN';
+                document.getElementById('toggleModeBtn').style.color = '#6B7280';
+            }
+            </script>
 
             <div class="footer-text">
                 HPYSync &copy; {{ date('Y') }} — Powered by HPY
