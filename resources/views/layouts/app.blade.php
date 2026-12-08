@@ -391,7 +391,8 @@
         {{-- Bagian Delivery & Dapur (Delivery Order, Delivery Notes, Permintaan FG, Pulling Order,
              Rekap Order, Kitchen Monitor) tidak ditampilkan: Titan toko retail, bukan restoran. --}}
 
-        @if($canSync || $canOnlineReport || $canMopReport || $canDoReport || $canSalesItemReport || $canDailySalesReport)
+        {{-- Laporan Online (ojek online) dan Laporan DO tidak ditampilkan: Titan toko retail. --}}
+        @if($canSync || $canMopReport || $canSalesItemReport || $canDailySalesReport)
         <div class="nav-section">Integrasi</div>
         @if($canSync)
         <a href="{{ route('sync.index') }}" class="nav-item {{ request()->routeIs('sync.*') ? 'active' : '' }}">
@@ -401,14 +402,8 @@
             <span class="nav-tooltip">Sync HPY</span>
         </a>
         @endif
-        @if($canOnlineReport)
-        {!! $navItem(route('online-report.index'), 'fas fa-cloud-download-alt', 'Laporan Online', request()->routeIs('online-report.*')) !!}
-        @endif
         @if($canMopReport)
         {!! $navItem(route('mop-report.index'), 'fas fa-wallet', 'Laporan Pembayaran', request()->routeIs('mop-report.*')) !!}
-        @endif
-        @if($canDoReport)
-        {!! $navItem(route('do-report.index'), 'fas fa-file-invoice-dollar', 'Laporan DO', request()->routeIs('do-report.*')) !!}
         @endif
         @if($canSalesItemReport)
         {!! $navItem(route('sales-item-report.index'), 'fas fa-chart-bar', 'Penjualan Item', request()->routeIs('sales-item-report.*')) !!}
