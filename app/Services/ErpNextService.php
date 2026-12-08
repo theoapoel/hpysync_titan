@@ -1020,20 +1020,34 @@ class ErpNextService
     public function pullProducts(int $limit = 100, int $start = 0): array
     {
         try {
-            $fields = '["name","item_name","item_code","description","item_group","kategori","standard_rate","valuation_rate","stock_uom","is_sales_item","disabled","has_variants","image"]';
+            $fieldList = ['name', 'item_name', 'item_code', 'description', 'item_group', 'kategori', 'standard_rate', 'valuation_rate', 'stock_uom', 'is_sales_item', 'disabled', 'has_variants', 'image'];
+            // 'kategori' adalah custom field yang tidak ada di semua situs ERP HPY.
+            if (Cache::get('erp_item_no_kategori')) {
+                $fieldList = array_values(array_diff($fieldList, ['kategori']));
+            }
             // Tarik semua item (termasuk yang disabled) supaya item yang dinonaktifkan di
             // ERP ikut dinonaktifkan lokal. Filtering disabled ditangani di ErpSyncController.
             $filters = '[]';
 
-            $response = $this->client->get('/api/resource/Item', [
+            $fetch = fn (array $f) => $this->client->get('/api/resource/Item', [
                 'timeout' => 120,
                 'query' => [
-                    'fields' => $fields,
+                    'fields' => json_encode($f),
                     'filters' => $filters,
                     'limit' => $limit,
                     'limit_start' => $start,
                 ],
             ]);
+
+            try {
+                $response = $fetch($fieldList);
+            } catch (RequestException $e) {
+                if (! in_array('kategori', $fieldList, true) || ! str_contains($this->extractError($e), 'kategori')) {
+                    throw $e;
+                }
+                Cache::put('erp_item_no_kategori', 1, 86400);
+                $response = $fetch(array_values(array_diff($fieldList, ['kategori'])));
+            }
 
             $data = json_decode($response->getBody()->getContents(), true);
             $items = $data['data'] ?? $data['message'] ?? [];
