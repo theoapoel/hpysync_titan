@@ -383,11 +383,6 @@ class ThermalPrintService
         $printer->text($this->divider());
 
         // ── Totals ──────────────────────────────────
-        if ($transaction->order_type) {
-            $types = ['dine_in' => 'Dine In', 'take_away' => 'Take Away', 'delivery' => 'Delivery'];
-            $printer->text($this->twoCol('Tipe', $types[$transaction->order_type] ?? $transaction->order_type));
-        }
-
         $printer->text($this->twoCol('Subtotal', $this->rp($transaction->subtotal)));
 
         if ($transaction->discount_amount > 0) {
