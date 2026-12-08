@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PosShift;
 use App\Models\Setting;
+use App\Models\Transaction;
 use App\Services\ErpNextService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -27,6 +28,35 @@ class PosShiftController extends Controller
         ], 200);
     }
 
+    /** Menu Buka/Tutup Kasir: status shift saat ini + riwayat shift. */
+    public function index()
+    {
+        $enabled = PosShift::featureEnabled();
+        $shift = $enabled ? PosShift::current() : null;
+
+        return view('pos-shift.index', [
+            'enabled' => $enabled,
+            'shift' => $shift?->load('user'),
+            'sales' => $shift ? $this->localSales($shift) : null,
+            'pendingSync' => $this->unsyncedCount(),
+            'history' => PosShift::with(['user', 'closer'])->orderByDesc('id')->paginate(20),
+        ]);
+    }
+
+    /** Penjualan lokal sejak shift dibuka (belum tentu semuanya sudah terkirim ke ERP). */
+    private function localSales(PosShift $shift): array
+    {
+        $q = Transaction::where('created_at', '>=', $shift->opened_at);
+
+        return ['count' => (clone $q)->count(), 'total' => (float) (clone $q)->sum('total')];
+    }
+
+    /** Jumlah transaksi yang belum terkirim ke ERP HPY. */
+    private function unsyncedCount(): int
+    {
+        return Transaction::whereIn('erp_sync_status', ['pending', 'failed'])->count();
+    }
+
     /** Status shift kasir yang sedang login (untuk POS mengetahui perlu buka kasir atau tidak). */
     public function current()
     {
@@ -47,6 +77,7 @@ class PosShiftController extends Controller
                 'id' => $shift->id,
                 'opened_at' => $shift->opened_at->toIso8601String(),
                 'opening_cash' => (float) $shift->opening_cash,
+                'opened_by' => $shift->user->name ?? null,
                 'erp_opening_entry' => $shift->erp_opening_entry,
                 'offline' => ! $shift->erp_opening_entry,
             ] : null,
@@ -73,9 +104,6 @@ class PosShiftController extends Controller
         if (PosShift::openFor($user->id)) {
             return response()->json(['success' => false, 'error' => 'Masih ada shift terbuka. Tutup dulu sebelum membuka lagi.'], 422);
         }
-        if (! $user->email) {
-            return response()->json(['success' => false, 'error' => 'Akun kasir tidak punya email (harus sama dengan ERP User).'], 422);
-        }
 
         $erp = new ErpNextService;
         $openingCash = (float) $request->opening_cash;
@@ -88,9 +116,12 @@ class PosShiftController extends Controller
             $offlineError = 'ERP HPY tidak dapat dijangkau (internet mati).';
         } else {
             // Bila kasir masih punya opening entry Open di ERP (mis. sisa dari sesi lain), pakai itu.
-            $openingName = $erp->findOpenPosOpeningEntry($user->email);
-            if (! $openingName) {
-                $result = $erp->createPosOpeningEntry($user->email, $openingCash);
+            $erpUser = $erp->shiftUser();
+            $openingName = $erpUser !== '' ? $erp->findOpenPosOpeningEntry($erpUser) : null;
+            if ($erpUser === '') {
+                $offlineError = 'User API ERP HPY tidak terbaca.';
+            } elseif (! $openingName) {
+                $result = $erp->createPosOpeningEntry($erpUser, $openingCash);
                 if ($result['success']) {
                     $openingName = $result['docname'];
                 } elseif ($this->isOffline($result)) {
@@ -146,13 +177,12 @@ class PosShiftController extends Controller
      */
     private function backfillOpeningEntry(PosShift $shift): bool
     {
-        $email = $shift->user->email ?? null;
-        if (! $email) {
-            return false;
-        }
-
         $erp = new ErpNextService;
         if (! $erp->quickPing()) {   // masih offline → jangan buang waktu menunggu timeout
+            return false;
+        }
+        $email = $erp->shiftUser();
+        if ($email === '') {
             return false;
         }
 
@@ -238,6 +268,16 @@ class PosShiftController extends Controller
         $user = auth()->user();
         $erp = new ErpNextService;
 
+        // Transaksi yang belum terkirim tidak akan ikut POS Closing Entry dan akan
+        // tertinggal tanpa shift. Kirim dulu, baru tutup.
+        $pending = $this->unsyncedCount();
+        if ($pending > 0) {
+            return response()->json([
+                'success' => false,
+                'error' => "Masih ada {$pending} transaksi yang belum terkirim ke ERP HPY. Buka menu Sync, kirim dulu semua transaksi, lalu tutup kasir.",
+            ], 422);
+        }
+
         $recon = $this->buildRecon($erp, $shift);
         if (! $recon['success']) {
             return response()->json($recon, 422);
@@ -246,8 +286,8 @@ class PosShiftController extends Controller
         $counted = $request->counted;
         $result = $erp->createPosClosingEntry(
             $shift->erp_opening_entry,
-            $user->email,
-            $shift->opened_at->setTimezone($this->tz())->format('Y-m-d H:i:s'),
+            $erp->shiftUser(),
+            $this->periodStart($erp, $shift),
             $recon,
             $counted
         );
@@ -287,6 +327,7 @@ class PosShiftController extends Controller
             'payment_breakdown' => $breakdown,
             'erp_closing_entry' => $result['docname'],
             'erp_sync_status' => 'synced',
+            'closed_by' => $user->id,
         ]);
 
         return response()->json([
@@ -300,23 +341,35 @@ class PosShiftController extends Controller
     /** Struk tutup kasir (X/Z report). */
     public function receipt(PosShift $shift)
     {
-        abort_unless($shift->user_id === auth()->id() || auth()->user()->isManager(), 403);
-        $shift->load('user');
+        // Shift berlaku per komputer kasir, jadi semua yang berhak membuka kasir boleh mencetak ulang.
+        $shift->load(['user', 'closer']);
 
         return view('pos.shift-receipt', ['shift' => $shift]);
     }
 
-    /** Bangun rekonsiliasi untuk shift (rentang tanggal lokal opened_at → hari ini). */
+    /**
+     * Waktu mulai shift menurut ERP HPY. Bila shift memakai POS Opening Entry yang
+     * sudah terbuka lebih dulu, waktu mulainya mengikuti entry itu supaya semua POS
+     * Invoice sejak entry dibuka ikut ditutup.
+     */
+    private function periodStart(ErpNextService $erp, PosShift $shift): string
+    {
+        $local = $shift->opened_at->copy()->setTimezone($this->tz())->format('Y-m-d H:i:s');
+        $erpStart = $shift->erp_opening_entry ? $erp->getOpeningEntryStart($shift->erp_opening_entry) : null;
+
+        return ($erpStart && $erpStart < $local) ? $erpStart : $local;
+    }
+
+    /** Bangun rekonsiliasi untuk shift (sejak opening entry dibuka sampai hari ini). */
     private function buildRecon(ErpNextService $erp, PosShift $shift): array
     {
-        $from = $shift->opened_at->setTimezone($this->tz())->format('Y-m-d');
+        $user = $erp->shiftUser();
+        if ($user === '') {
+            return ['success' => false, 'error' => 'ERP HPY tidak dapat dijangkau. Tutup kasir butuh koneksi internet.'];
+        }
+        $from = substr($this->periodStart($erp, $shift), 0, 10);
         $to = Carbon::now($this->tz())->format('Y-m-d');
 
-        return $erp->getShiftReconciliation(
-            $shift->user->email,
-            $from,
-            $to,
-            (float) $shift->opening_cash
-        );
+        return $erp->getShiftReconciliation($user, $from, $to, (float) $shift->opening_cash);
     }
 }

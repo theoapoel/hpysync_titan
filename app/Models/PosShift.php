@@ -12,6 +12,7 @@ class PosShift extends Model
         'opening_cash', 'expected_cash', 'counted_cash', 'cash_difference',
         'total_sales', 'invoice_count', 'payment_breakdown',
         'erp_opening_entry', 'erp_closing_entry', 'erp_sync_status', 'erp_sync_error',
+        'closed_by',
     ];
 
     protected $casts = [
@@ -32,16 +33,31 @@ class PosShift extends Model
 
     /**
      * Fitur Buka/Tutup Kasir aktif atau tidak.
-     * Dinonaktifkan secara default; hidupkan dengan Setting 'pos_shift_enabled' = '1'.
+     * Aktif secara bawaan; matikan lewat Pengaturan Toko (Setting 'pos_shift_enabled' = '0').
      */
     public static function featureEnabled(): bool
     {
-        return (string) Setting::get('pos_shift_enabled', '0') === '1';
+        return (string) Setting::get('pos_shift_enabled', '1') === '1';
     }
 
-    /** Shift terbuka milik seorang kasir (bila ada). */
+    public function closer()
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * Shift yang sedang terbuka di komputer kasir ini. Satu instalasi HPYSync = satu
+     * laci kas = satu POS Profile, jadi shift berlaku untuk instalasi, bukan per user:
+     * kasir yang bergantian di komputer yang sama memakai shift yang sama sampai ditutup.
+     */
+    public static function current(): ?self
+    {
+        return static::where('status', 'open')->latest('id')->first();
+    }
+
+    /** @deprecated pakai current(); dipertahankan untuk pemanggil lama. */
     public static function openFor(int $userId): ?self
     {
-        return static::where('user_id', $userId)->where('status', 'open')->latest('id')->first();
+        return static::current();
     }
 }

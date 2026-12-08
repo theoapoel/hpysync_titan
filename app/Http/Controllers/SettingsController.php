@@ -129,6 +129,7 @@ class SettingsController extends Controller
         $data = $request->only(self::STORE_KEYS);
         $data['service_charge_enabled'] = $request->has('service_charge_enabled') ? '1' : '0';
         $data['pb1_enabled']            = $request->has('pb1_enabled') ? '1' : '0';
+        $data['pos_shift_enabled']      = $request->has('pos_shift_enabled') ? '1' : '0';
 
         foreach ($data as $key => $value) {
             Setting::set($key, $value ?? '', 'store');
@@ -165,6 +166,7 @@ class SettingsController extends Controller
             'pos_profile'            => Setting::get('erpnext_pos_profile', ''),
             'pos_class'              => Setting::get('pos_class', ''),
             'pos_terminal_code'      => Setting::get('pos_terminal_code', ''),
+            'pos_shift_enabled'      => Setting::get('pos_shift_enabled', '1'),
             'pos_layout'             => Setting::get('pos_layout', 'index'),
             'pos_product_display'    => Setting::get('pos_product_display', 'image'),
             'service_charge_enabled' => Setting::get('service_charge_enabled', '0'),

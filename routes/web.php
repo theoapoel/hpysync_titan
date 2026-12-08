@@ -179,6 +179,7 @@ Route::middleware('auth')->group(function () {
 
     // Shift Kasir (Buka/Tutup Kasir) — POS Opening/Closing Entry
     Route::prefix('pos-shift')->name('pos-shift.')->middleware('permission:pos')->group(function () {
+        Route::get('/', [PosShiftController::class, 'index'])->name('index');
         Route::get('/current', [PosShiftController::class, 'current'])->name('current');
         Route::post('/open', [PosShiftController::class, 'open'])->name('open');
         Route::get('/reconcile', [PosShiftController::class, 'reconcile'])->name('reconcile');

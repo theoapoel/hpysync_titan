@@ -30,7 +30,11 @@
     <div class="sub">{{ $shift->pos_profile ?: 'POS' }}</div>
 
     <hr>
-    <div class="row"><span>Kasir</span><span class="r">{{ $shift->user->name ?? '—' }}</span></div>
+    @if(\App\Models\Transaction::terminalCode() !== '')
+    <div class="row"><span>Kode Kasir</span><span class="r">{{ \App\Models\Transaction::terminalCode() }}</span></div>
+    @endif
+    <div class="row"><span>Dibuka oleh</span><span class="r">{{ $shift->user->name ?? '-' }}</span></div>
+    <div class="row"><span>Ditutup oleh</span><span class="r">{{ $shift->closer->name ?? ($shift->user->name ?? '-') }}</span></div>
     <div class="row"><span>Shift #</span><span class="r">{{ $shift->id }}</span></div>
     <div class="row"><span>Buka</span><span class="r">{{ $shift->opened_at->isoFormat('D/M/YY HH:mm') }}</span></div>
     <div class="row"><span>Tutup</span><span class="r">{{ optional($shift->closed_at)->isoFormat('D/M/YY HH:mm') ?? '—' }}</span></div>

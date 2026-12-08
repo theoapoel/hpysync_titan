@@ -360,6 +360,7 @@
         @endif
         @if($canPos)
         {!! $navItem(route('pos.kasir'), 'fas fa-cash-register', 'Kasir', request()->routeIs('pos.index') || request()->routeIs('pos.quick') || request()->routeIs('pos.express')) !!}
+        {!! $navItem(route('pos-shift.index'), 'fas fa-door-open', 'Buka/Tutup Kasir', request()->routeIs('pos-shift.*')) !!}
         @endif
         @if($canTransactions)
         {!! $navItem(route('transactions.index'), 'fas fa-receipt', 'Transaksi', request()->routeIs('transactions.*')) !!}

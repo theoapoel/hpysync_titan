@@ -56,7 +56,7 @@ async function checkShift() {
         const d = await r.json();
         currentShift = d.has_open_shift ? d.shift : null;
         updateShiftUI();
-        if (!currentShift) showOpenShift();
+        if (!currentShift && !window.SHIFT_PAGE) showOpenShift();
     } catch(e) { console.error(e); }
 }
 
@@ -94,6 +94,7 @@ async function doOpenShift() {
         if (d.success) {
             toast(d.message || 'Kasir dibuka.', d.offline ? 'err' : 'ok');
             closeModal('openShiftModal');
+            if (window.SHIFT_PAGE) { setTimeout(() => location.reload(), 900); return; }
             await checkShift();
         }
         else { toast(d.error || 'Gagal buka kasir.', 'err'); }
@@ -172,7 +173,7 @@ async function doCloseShift() {
         const exp = parseFloat(inp.dataset.expected || '0');
         counted[inp.dataset.mode] = inp.value === '' ? exp : parseFloat(inp.value || '0');
     });
-    if (!confirm('Tutup kasir sekarang? Transaksi akan dikonsolidasi di ERP dan shift ditutup.')) return;
+    if (!confirm('Tutup kasir sekarang? Transaksi akan dikonsolidasi di ERP HPY dan shift ditutup.')) return;
     btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menutup…';
     try {
         const r = await fetch('{{ route("pos-shift.close") }}', {
@@ -185,6 +186,7 @@ async function doCloseShift() {
             closeModal('closeShiftModal');
             currentShift = null; updateShiftUI();
             if (d.print_url) window.open(d.print_url, '_blank');
+            if (window.SHIFT_PAGE) { setTimeout(() => location.reload(), 900); return; }
             setTimeout(showOpenShift, 600);
         } else { toast(d.error || 'Gagal tutup kasir.', 'err'); btn.disabled = false; }
     } catch(e) { toast('Gagal terhubung ke server.', 'err'); btn.disabled = false; }

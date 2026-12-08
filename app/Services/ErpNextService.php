@@ -3709,6 +3709,44 @@ class ErpNextService
         }
     }
 
+    /**
+     * User ERP HPY pemilik shift = user API yang dipakai HPYSync. POS Invoice kiriman
+     * HPYSync selalu dimiliki user API, dan POS Closing Entry menolak invoice yang
+     * pemiliknya berbeda dari user closing. Nama kasir sebenarnya tercatat di shift
+     * HPYSync dan di Remarks tiap POS Invoice. Kosong bila ERP tidak terjangkau.
+     */
+    public function shiftUser(): string
+    {
+        $cached = Cache::get('erp_api_user');
+        if ($cached) {
+            return $cached;
+        }
+        try {
+            $resp = $this->client->get('/api/method/frappe.auth.get_logged_user');
+            $user = (string) (json_decode($resp->getBody()->getContents(), true)['message'] ?? '');
+            if ($user !== '') {
+                Cache::put('erp_api_user', $user, 86400);
+            }
+
+            return $user;
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
+    /** Waktu mulai (Y-m-d H:i:s) sebuah POS Opening Entry. Null bila gagal dibaca. */
+    public function getOpeningEntryStart(string $name): ?string
+    {
+        try {
+            $resp = $this->client->get('/api/resource/POS Opening Entry/'.rawurlencode($name));
+            $start = json_decode($resp->getBody()->getContents(), true)['data']['period_start_date'] ?? null;
+
+            return $start ? substr((string) $start, 0, 19) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     /** Cari POS Opening Entry berstatus Open milik kasir (email). Null bila tidak ada. */
     public function findOpenPosOpeningEntry(string $userEmail): ?string
     {

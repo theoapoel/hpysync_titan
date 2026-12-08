@@ -214,6 +214,10 @@ class PosController extends Controller
             'shipping_charge' => 'nullable|numeric|min:0|max:100000000',
         ]);
 
+        if (\App\Models\PosShift::featureEnabled() && ! \App\Models\PosShift::current()) {
+            return response()->json(['success' => false, 'error' => 'Kasir belum dibuka. Buka kasir dulu sebelum bertransaksi.', 'message' => 'Kasir belum dibuka.'], 422);
+        }
+
         // Checkout ganda (klik dobel, atau koneksi putus lalu kasir mengulang) tidak
         // boleh menghasilkan dua transaksi: keduanya akan tersync ke ERP HPY sebagai
         // penjualan yang sama-sama sah dan tidak bisa dibedakan lagi sesudahnya.

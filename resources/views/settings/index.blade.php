@@ -93,6 +93,16 @@
                 </div>
 
                 <div class="form-group">
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+                        <input type="checkbox" name="pos_shift_enabled" value="1"
+                            {{ ($settings['pos_shift_enabled'] ?? '1') === '1' ? 'checked' : '' }}
+                            style="width:18px;height:18px;accent-color:var(--blue);cursor:pointer">
+                        <span style="font-weight:700;font-size:13px">Wajib Buka/Tutup Kasir</span>
+                    </label>
+                    <p style="font-size:12px;color:var(--text3);margin-top:4px;">Kasir harus dibuka (isi modal kas awal) sebelum bisa bertransaksi, dan ditutup dengan hitung kas fisik. Tiap buka dan tutup tercatat di ERP HPY sebagai POS Opening Entry dan POS Closing Entry.</p>
+                </div>
+
+                <div class="form-group">
                     <label class="form-label">🧾 Thermal Printer (ESC/POS)</label>
                     <p style="font-size:12px;color:var(--text3);margin:2px 0 8px;">
                         Untuk fitur "Print Thermal" langsung ke printer 58mm.
