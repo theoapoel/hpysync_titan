@@ -477,7 +477,7 @@
             <div class="search-input-wrap">
                 <i class="fas fa-search search-icon"></i>
                 <input type="text" id="searchInput" class="search-input"
-                    placeholder="Cari menu, scan barcode atau Batch No... (F3)" autocomplete="off">
+                    placeholder="Cari barang, scan barcode atau Batch No... (F3)" autocomplete="off">
             </div>
         </div>
 
@@ -509,40 +509,6 @@
     <!-- RIGHT: Order Panel -->
     <div class="pos-cart">
 
-        <!-- Order Type + Table -->
-        <div class="order-type-bar">
-            <button class="order-type-btn active" data-type="dine_in" onclick="selectOrderType(this)">
-                🍽 Dine In
-            </button>
-            <button class="order-type-btn" data-type="take_away" onclick="selectOrderType(this)">
-                🥡 Take Away
-            </button>
-            <button class="order-type-btn" data-type="delivery" onclick="selectOrderType(this)">
-                🛵 Delivery
-            </button>
-            <div class="table-input-wrap" id="tableWrap">
-                <div class="table-label"><i class="fas fa-chair"></i></div>
-                <input type="text" id="tableNumber" class="table-input" placeholder="Meja" maxlength="6">
-            </div>
-        </div>
-
-        <!-- Delivery Platform Picker (visible only when Delivery selected) -->
-        <div class="delivery-platform-bar" id="deliveryPlatformBar">
-            <span class="delivery-platform-label">📦 Via:</span>
-            <button class="platform-btn gofood" data-platform="gofood" onclick="selectDeliveryPlatform(this)">
-                <span class="platform-logo">🟢</span>
-                <span>GoFood</span>
-            </button>
-            <button class="platform-btn grabfood" data-platform="grabfood" onclick="selectDeliveryPlatform(this)">
-                <span class="platform-logo">🟩</span>
-                <span>GrabFood</span>
-            </button>
-            <button class="platform-btn shopeefood" data-platform="shopeefood" onclick="selectDeliveryPlatform(this)">
-                <span class="platform-logo">🟠</span>
-                <span>ShopeeFood</span>
-            </button>
-        </div>
-
         <!-- Customer -->
         <div class="cart-customer">
             <button class="customer-select-btn" id="customerBtn" onclick="openCustomerModal()">
@@ -561,7 +527,7 @@
         <!-- Order Items -->
         <div class="cart-items" id="cartItems">
             <div class="cart-empty" id="cartEmpty">
-                <div class="cart-empty-icon">🍽️</div>
+                <div class="cart-empty-icon">📦</div>
                 <div class="cart-empty-text">Belum ada pesanan<br><small style="font-size:12px;font-weight:600">Pilih menu untuk menambahkan</small></div>
             </div>
         </div>
@@ -807,7 +773,7 @@ let selectedCustomer = null;
 // invoice lalu gagal sync karena Mode of Payment "Cash" tidak ada di HPYERP.
 let selectedPayment = @json($posPaymentMethods[0]['mode_of_payment'] ?? 'cash');
 let selectedPaymentIsCash = @json($defaultIsCash);
-let selectedOrderType = 'dine_in';
+let selectedOrderType = 'retail';
 let selectedDeliveryPlatform = null;
 let allProducts = [];
 let currentCategoryFilter = null;
@@ -833,47 +799,7 @@ function updateClock() {
 }
 setInterval(updateClock, 1000); updateClock();
 
-// ============================================================
-// ORDER TYPE + DELIVERY PLATFORM
-// ============================================================
-function selectOrderType(btn) {
-    document.querySelectorAll('.order-type-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    selectedOrderType = btn.dataset.type;
-    document.getElementById('tableWrap').style.display = selectedOrderType === 'dine_in' ? 'flex' : 'none';
-
-    const bar = document.getElementById('deliveryPlatformBar');
-    if (selectedOrderType === 'delivery') {
-        bar.classList.add('show');
-    } else {
-        bar.classList.remove('show');
-        // Reset platform & restore normal prices when leaving Delivery
-        if (selectedDeliveryPlatform) {
-            selectedDeliveryPlatform = null;
-            document.querySelectorAll('.platform-btn').forEach(b => b.classList.remove('active'));
-            applyDeliveryPrices();
-            renderCart();
-        }
-    }
-    // Recalculate to show/hide Service Charge & PB1 rows
-    recalculate();
-}
-
-function selectDeliveryPlatform(btn) {
-    const platform = btn.dataset.platform;
-    if (selectedDeliveryPlatform === platform) {
-        // Toggle off
-        btn.classList.remove('active');
-        selectedDeliveryPlatform = null;
-    } else {
-        document.querySelectorAll('.platform-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedDeliveryPlatform = platform;
-    }
-    applyDeliveryPrices();
-    renderCart();
-}
-
+// Harga khusus per platform tidak dipakai di toko retail (selectedDeliveryPlatform selalu null).
 function getDeliveryPrice(erpItemCode) {
     if (!selectedDeliveryPlatform || !erpItemCode) return null;
     const map = deliveryPrices[selectedDeliveryPlatform] ?? {};
@@ -913,7 +839,7 @@ async function loadProducts(categoryId = null) {
 function renderProducts(products) {
     const grid = document.getElementById('productsGrid');
     if (products.length === 0) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--text3)"><div style="font-size:36px;margin-bottom:8px">🍽️</div><div style="font-size:14px;font-weight:700">Menu tidak ditemukan</div></div>';
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--text3)"><div style="font-size:36px;margin-bottom:8px">📦</div><div style="font-size:14px;font-weight:700">Barang tidak ditemukan</div></div>';
         return;
     }
     const outOfStock = p => p.track_stock && p.stock <= 0;
@@ -976,7 +902,7 @@ function renderProducts(products) {
                     ${imgUrl(p)
                         ? `<img src="${imgUrl(p)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display=''">`
                         : ''}
-                    <span style="font-size:38px;${imgUrl(p)?'display:none':''}">🍽️</span>
+                    <span style="font-size:38px;${imgUrl(p)?'display:none':''}">📦</span>
                     ${p.category ? `<span class="product-cat-dot">${p.category}</span>` : ''}
                     ${p.is_low_stock && !outOfStock(p) ? '<span class="low-stock-badge">LOW</span>' : ''}
                     ${outOfStock(p) ? '<span class="out-badge">HABIS</span>' : ''}
@@ -1412,9 +1338,8 @@ function showCouponMsg(msg, type) {
     el.style.display = '';
 }
 
-// Ongkir dalam rupiah bulat; tidak berlaku untuk Dine In (server memberlakukan hal sama).
+// Ongkir dalam rupiah bulat.
 function currentShipping() {
-    if (selectedOrderType === 'dine_in') return 0;
     return Math.max(0, Math.round(parseFloat(document.getElementById('shippingCharge').value) || 0));
 }
 
@@ -1441,20 +1366,9 @@ function recalculate() {
 
     const base = subtotal - discAmt - couponDiscount;
 
-    // Service Charge & PB1 — only for Dine In
     let scAmt  = 0;
     let pb1Amt = 0;
 
-    if (selectedOrderType === 'dine_in') {
-        if (dineInCharges.service_charge_enabled && dineInCharges.service_charge_pct > 0) {
-            scAmt = Math.round(base * dineInCharges.service_charge_pct / 100);
-        }
-        if (dineInCharges.pb1_enabled && dineInCharges.pb1_pct > 0) {
-            pb1Amt = Math.round((base + scAmt) * dineInCharges.pb1_pct / 100);
-        }
-    }
-
-    document.getElementById('shippingRow').style.display = selectedOrderType === 'dine_in' ? 'none' : '';
     const total = base + tax + scAmt + pb1Amt + currentShipping();
 
     document.getElementById('subtotalDisplay').textContent = 'Rp ' + fmt(subtotal);
@@ -1647,7 +1561,6 @@ function newCheckoutKey() {
 
 async function processCheckout() {
     if (cart.length === 0) return;
-    if (selectedOrderType === 'delivery' && !selectedDeliveryPlatform) { toast('Pilih platform delivery (GoFood/GrabFood/ShopeeFood) terlebih dahulu!', 'err'); return; }
     if (!selectedCustomer) { toast('Pilih customer terlebih dahulu!', 'err'); openCustomerModal(); return; }
     const totalText = document.getElementById('totalDisplay').textContent;
     const total = parseFloat(totalText.replace(/[^0-9]/g,''));
@@ -1663,7 +1576,6 @@ async function processCheckout() {
 
     const discAmt = parseFloat(document.getElementById('discountAmt').value) || 0;
     const discPct = parseFloat(document.getElementById('discountPct').value) || 0;
-    const tableNumber = document.getElementById('tableNumber').value.trim();
 
     const payload = {
         idempotency_key: checkoutKey,
@@ -1677,8 +1589,6 @@ async function processCheckout() {
         coupon_code: appliedCoupon?.code || null,
         pos_class: defaultPosClass || null,
         order_type: selectedOrderType,
-        table_number: tableNumber || null,
-        delivery_platform: selectedOrderType === 'delivery' ? selectedDeliveryPlatform : null,
     };
 
     try {
@@ -1712,9 +1622,6 @@ async function processCheckout() {
 // RECEIPT
 // ============================================================
 function showReceipt(tx) {
-    const orderTypeLabel = { dine_in: 'Dine In', take_away: 'Take Away', delivery: 'Delivery' };
-    const platformLabel  = { gofood: 'GoFood', grabfood: 'GrabFood', shopeefood: 'ShopeeFood' };
-    const tableNumber = document.getElementById('tableNumber').value.trim();
     const items = tx.items.map(i =>
         `<div class="receipt-row"><span>${i.product_name} x${i.quantity}</span><span>Rp ${fmt(i.subtotal)}</span></div>`
     ).join('');
@@ -1736,7 +1643,6 @@ function showReceipt(tx) {
         <hr class="receipt-divider">
         <div class="receipt-row"><span>No. Invoice</span><span><strong>${tx.invoice_no}</strong></span></div>
         <div class="receipt-row"><span>Kasir</span><span>${'{{ auth()->user()->name }}'}</span></div>
-        <div class="receipt-row"><span>Tipe</span><span>${orderTypeLabel[selectedOrderType]||selectedOrderType}${selectedDeliveryPlatform?' via '+platformLabel[selectedDeliveryPlatform]:''}${tableNumber?' — Meja '+tableNumber:''}</span></div>
         ${tx.customer ? `<div class="receipt-row"><span>Customer</span><span>${tx.customer.name}</span></div>` : ''}
         <hr class="receipt-divider">
         ${items}
@@ -1745,8 +1651,6 @@ function showReceipt(tx) {
         ${parseFloat(tx.discount_amount) > 0 ? `<div class="receipt-row"><span>Diskon</span><span>- Rp ${fmt(tx.discount_amount)}</span></div>` : ''}
         ${tx.coupon_code && parseFloat(tx.coupon_discount||0) > 0 ? `<div class="receipt-row" style="color:var(--green)"><span>Kupon (${tx.coupon_code})</span><span>- Rp ${fmt(tx.coupon_discount)}</span></div>` : ''}
         ${parseFloat(tx.tax_amount) > 0 ? `<div class="receipt-row"><span>Pajak</span><span>Rp ${fmt(tx.tax_amount)}</span></div>` : ''}
-        ${parseFloat(tx.service_charge_amount||0) > 0 ? `<div class="receipt-row" style="color:#E65100"><span>Service Charge (${tx.service_charge_pct}%)</span><span>Rp ${fmt(tx.service_charge_amount)}</span></div>` : ''}
-        ${parseFloat(tx.pb1_amount||0) > 0 ? `<div class="receipt-row" style="color:#E65100"><span>PB1 (${tx.pb1_pct}%)</span><span>Rp ${fmt(tx.pb1_amount)}</span></div>` : ''}
         ${parseFloat(tx.shipping_charge||0) > 0 ? `<div class="receipt-row"><span>Ongkir</span><span>Rp ${fmt(tx.shipping_charge)}</span></div>` : ''}
         <hr class="receipt-divider">
         <div class="receipt-row receipt-total"><span>TOTAL</span><span>Rp ${fmt(tx.total)}</span></div>
@@ -1763,13 +1667,6 @@ function printReceipt() {
     window.open(`{{ url('pos/print') }}/${lastReceipt.id}`, '_blank', 'width=400,height=600');
 }
 
-function printKitchen() {
-    if (!lastReceipt) return;
-    const table = document.getElementById('tableNumber').value.trim();
-    const q = table ? `?table=${encodeURIComponent(table)}` : '';
-    window.open(`{{ url('pos/print-kitchen') }}/${lastReceipt.id}${q}`, '_blank', 'width=400,height=600');
-}
-
 function closeReceiptAndReset() {
     closeModal('receiptModal');
     clearCart();
@@ -1778,9 +1675,6 @@ function closeReceiptAndReset() {
     document.getElementById('discountAmt').value = '';
     document.getElementById('discountPct').value = '';
     document.getElementById('shippingCharge').value = '';
-    // Reset delivery platform
-    selectedDeliveryPlatform = null;
-    document.querySelectorAll('.platform-btn').forEach(b => b.classList.remove('active'));
 }
 
 // ============================================================

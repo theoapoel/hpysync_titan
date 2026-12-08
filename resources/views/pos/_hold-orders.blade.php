@@ -93,7 +93,7 @@
             cart: JSON.parse(JSON.stringify(cart)),
             customer: (typeof selectedCustomer !== 'undefined' && selectedCustomer)
                 ? JSON.parse(JSON.stringify(selectedCustomer)) : null,
-            orderType: (typeof selectedOrderType !== 'undefined') ? selectedOrderType : 'dine_in',
+            orderType: (typeof selectedOrderType !== 'undefined') ? selectedOrderType : 'retail',
             deliveryPlatform: (typeof selectedDeliveryPlatform !== 'undefined') ? selectedDeliveryPlatform : null,
             tableNumber: tableEl ? tableEl.value.trim() : '',
             discountAmt: document.getElementById('discountAmt') ? document.getElementById('discountAmt').value : '',
@@ -140,7 +140,7 @@
         }
 
         // Order type (re-trigger the layout handler so UI + related bars update)
-        const otBtn = document.querySelector('.order-type-btn[data-type="' + (h.orderType || 'dine_in') + '"]');
+        const otBtn = document.querySelector('.order-type-btn[data-type="' + (h.orderType || 'retail') + '"]');
         if (otBtn && typeof selectOrderType === 'function') selectOrderType(otBtn);
 
         // Delivery platform
@@ -207,7 +207,7 @@
             add(`items[${i}][qty]`, it.qty ?? 0);
         });
         add('table', (meta && meta.table) || '');
-        add('order_type', (meta && meta.orderType) || 'dine_in');
+        add('order_type', (meta && meta.orderType) || 'retail');
         add('customer_name', (meta && meta.customerName) || '');
 
         document.body.appendChild(f);
@@ -235,7 +235,7 @@
         const tableEl = document.getElementById('tableNumber');
         printKitchenDraft(cart, {
             table: tableEl ? tableEl.value.trim() : '',
-            orderType: (typeof selectedOrderType !== 'undefined') ? selectedOrderType : 'dine_in',
+            orderType: (typeof selectedOrderType !== 'undefined') ? selectedOrderType : 'retail',
             customerName: (typeof selectedCustomer !== 'undefined' && selectedCustomer) ? selectedCustomer.name : '',
         });
     };
@@ -263,7 +263,6 @@
             box.innerHTML = '<div class="held-empty"><i class="fas fa-inbox" style="font-size:32px;display:block;margin-bottom:8px;opacity:.5"></i>Tidak ada pesanan yang ditahan</div>';
             return;
         }
-        const otLabel = { dine_in: 'Dine In', take_away: 'Take Away', delivery: 'Delivery' };
         box.innerHTML = list.map(h => {
             const items = h.cart || [];
             const qty = items.reduce((s, i) => s + i.qty, 0);
@@ -273,13 +272,12 @@
                 ? walkinCustomerName : 'Walk-in';
             const custName = (h.customer && h.customer.id) ? h.customer.name : walkin;
             const time = new Date(h.ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-            const tableTxt = h.tableNumber ? (' • Meja ' + h.tableNumber) : '';
+            const tableTxt = '';
             return `
             <div class="held-card">
                 <div class="held-card-info">
                     <div class="held-card-title">
                         <i class="fas fa-user" style="font-size:11px;color:var(--text3)"></i> ${custName}
-                        <span class="held-tag">${otLabel[h.orderType] || h.orderType}</span>
                     </div>
                     <div class="held-card-meta">${qty} item${tableTxt} • ${time}</div>
                     <div class="held-card-total">Rp ${rp(previewTotal(items))}</div>

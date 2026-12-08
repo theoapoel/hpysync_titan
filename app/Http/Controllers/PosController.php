@@ -239,7 +239,7 @@ class PosController extends Controller
         // Ongkir: rupiah bulat, tidak berlaku untuk Dine In. Ditolak di sini kalau akun
         // ERP-nya belum diatur — transaksi yang sudah tersimpan & dibayar tidak boleh
         // baru ketahuan tidak bisa dikirim ke ERP HPY.
-        $shippingCharge = $request->input('order_type', 'dine_in') === 'dine_in'
+        $shippingCharge = $request->input('order_type', 'retail') === 'dine_in'
             ? 0.0
             : round((float) $request->input('shipping_charge', 0));
         if ($shippingCharge > 0 && ErpNextService::posShippingAccount() === '') {
@@ -318,7 +318,7 @@ class PosController extends Controller
                 }
             }
 
-            $orderType        = $request->order_type ?? 'dine_in';
+            $orderType        = $request->order_type ?? 'retail';
             $deliveryPlatform = $request->delivery_platform ?? null;
 
             // Service Charge & PB1 — hanya untuk Dine In
