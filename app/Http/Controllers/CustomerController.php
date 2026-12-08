@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 use App\Models\Customer;
+use App\Services\ErpNextService;
 use Illuminate\Http\Request;
 
 class CustomerController extends Controller {
@@ -39,8 +40,24 @@ class CustomerController extends Controller {
 
             return $this->duplicateResponse($request, $existing);
         }
-        if ($request->expectsJson()) return response()->json(['success'=>true,'customer'=>$customer]);
-        return redirect()->route('customers.index')->with('success','Customer berhasil ditambahkan!');
+        // Customer baru langsung dikirim ke ERP HPY. Bila ERP tidak terjangkau (offline),
+        // customer tetap tersimpan dan disusulkan otomatis saat transaksinya di-sync.
+        $erp = $this->pushToErp($customer);
+        $message = $erp['synced']
+            ? "Customer berhasil ditambahkan dan terkirim ke ERP HPY ({$customer->erp_customer_name})."
+            : 'Customer berhasil ditambahkan. Belum terkirim ke ERP HPY, akan disusulkan otomatis. '.$erp['error'];
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'customer' => $customer,
+                'message' => $message,
+                'erp_synced' => $erp['synced'],
+                'erp_customer_name' => $customer->erp_customer_name,
+            ]);
+        }
+
+        return redirect()->route('customers.index')->with($erp['synced'] ? 'success' : 'error', $message);
     }
 
     public function update(Request $request, Customer $customer) {
@@ -63,9 +80,37 @@ class CustomerController extends Controller {
         return redirect()->route('customers.index')->with('success','Customer berhasil diperbarui!');
     }
 
+    /**
+     * Kirim customer ke ERP HPY. Tidak pernah melempar error: gagal kirim tidak boleh
+     * membatalkan penyimpanan customer di POS.
+     *
+     * @return array{synced: bool, error: string}
+     */
+    private function pushToErp(Customer $customer): array
+    {
+        try {
+            $erp = app(ErpNextService::class);
+            if (! $erp->quickPing()) {
+                return ['synced' => false, 'error' => 'ERP HPY tidak terjangkau.'];
+            }
+            $result = $erp->pushCustomer($customer);
+            $customer->refresh();
+
+            return ['synced' => (bool) ($result['success'] ?? false) && ! empty($customer->erp_customer_name),
+                'error' => (string) ($result['error'] ?? '')];
+        } catch (\Throwable $e) {
+            return ['synced' => false, 'error' => $e->getMessage()];
+        }
+    }
+
     /** Jawaban saat customer dengan nama + telepon yang sama sudah ada. */
     private function duplicateResponse(Request $request, Customer $existing)
     {
+        // Sudah ada di POS tapi belum di ERP HPY → susulkan sekarang.
+        if (empty($existing->erp_customer_name)) {
+            $this->pushToErp($existing);
+        }
+
         $message = "Customer sudah terdaftar sebagai {$existing->code} ({$existing->name}"
             .($existing->phone ? ", {$existing->phone}" : '').'). Tidak dibuat dobel.';
 

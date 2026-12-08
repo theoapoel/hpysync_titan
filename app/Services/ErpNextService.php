@@ -1344,7 +1344,7 @@ class ErpNextService
         // itu alih-alih POST baru. Tanpa ini ERP tidak menolak melainkan membuat
         // duplikat bersuffix ("- 1", "- 2"), lalu mapping bisa nyangkut saat
         // duplikatnya dirapikan. findCustomerByName mengutamakan record tanpa suffix.
-        $existing = $this->findCustomerByName($customer->name);
+        $existing = $this->findCustomerForPush($customer);
         if ($existing) {
             $customer->update(['erp_customer_name' => $existing, 'erp_last_sync' => now()]);
             $this->logSync('customer', $customer->id, $customer->code, 'success', ['reuse' => $existing], null, $existing);
@@ -2936,6 +2936,52 @@ class ErpNextService
 
             return null;
         }
+    }
+
+    /**
+     * Padanan Customer di ERP untuk customer lokal yang akan di-push. Identitas
+     * customer = nama + nomor telepon, jadi nama yang sama dengan telepon berbeda
+     * dianggap orang lain dan TIDAK dipakai ulang. Customer ERP yang sudah dipetakan
+     * ke customer lokal lain juga dilewati. null = belum ada, buat baru.
+     */
+    private function findCustomerForPush(Customer $customer): ?string
+    {
+        try {
+            $response = $this->client->get('/api/resource/Customer', [
+                'query' => [
+                    'fields' => '["name","customer_name","mobile_no","creation"]',
+                    'filters' => json_encode([['customer_name', '=', $customer->name]]),
+                    'order_by' => 'creation asc',
+                    'limit_page_length' => 50,
+                ],
+            ]);
+            $rows = json_decode($response->getBody()->getContents(), true)['data'] ?? [];
+        } catch (\Exception $e) {
+            Log::warning('findCustomerForPush gagal', ['customer' => $customer->name, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $taken = Customer::where('id', '!=', $customer->id)
+            ->whereIn('erp_customer_name', array_column($rows, 'name'))
+            ->pluck('erp_customer_name')->all();
+        $phone = Customer::normalizePhone($customer->phone);
+
+        $samePhone = null;
+        $noPhone = null;
+        foreach ($rows as $r) {
+            if (in_array($r['name'], $taken, true)) {
+                continue;
+            }
+            $erpPhone = Customer::normalizePhone($r['mobile_no'] ?? '');
+            if ($phone !== '' && $erpPhone === $phone) {
+                $samePhone ??= $r['name'];
+            } elseif ($erpPhone === '' || $phone === '') {
+                $noPhone ??= $r['name'];
+            }
+        }
+
+        return $samePhone ?? $noPhone;
     }
 
     private function cancelDoc(string $doctype, string $name): void

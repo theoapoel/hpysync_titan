@@ -1469,7 +1469,7 @@ async function addNewCustomer() {
     if (data.success) {
         if (!data.duplicate) allCustomers.unshift(data.customer);
         selectCustomer(data.customer.id, data.customer.name, data.customer.code);
-        toast(data.duplicate ? data.message : 'Customer berhasil ditambahkan!', data.duplicate ? 'warn' : 'ok');
+        toast(data.message || 'Customer berhasil ditambahkan!', (data.duplicate || data.erp_synced === false) ? 'warn' : 'ok');
     } else {
         toast('Gagal menambah customer', 'err');
     }
