@@ -3734,6 +3734,23 @@ class ErpNextService
         }
     }
 
+    /**
+     * Metode tunai utama laci kas: metode bertipe Cash yang pertama di POS Profile
+     * (urutan POS Profile). Modal awal dan kembalian dicatat di metode ini saja,
+     * supaya tidak terhitung dobel bila POS Profile punya lebih dari satu metode tunai.
+     */
+    public function primaryCashMode(): string
+    {
+        $methods = json_decode((string) Setting::get('pos_payment_methods', '[]'), true) ?: [];
+        foreach ($methods as $m) {
+            if (($m['type'] ?? '') === 'Cash' && ! empty($m['mode_of_payment'])) {
+                return $m['mode_of_payment'];
+            }
+        }
+
+        return $this->getCashModeNames()[0] ?? 'Cash';
+    }
+
     /** Waktu mulai (Y-m-d H:i:s) sebuah POS Opening Entry. Null bila gagal dibaca. */
     public function getOpeningEntryStart(string $name): ?string
     {
@@ -3789,7 +3806,7 @@ class ErpNextService
             return ['success' => false, 'error' => 'POS Profile belum diset.'];
         }
 
-        $cashMode = $this->getCashModeNames()[0] ?? 'Cash';
+        $cashMode = $this->primaryCashMode();
         $now = $this->localNow();
         $start = $periodStart ?: $now->format('Y-m-d H:i:s');
 
@@ -3871,29 +3888,30 @@ class ErpNextService
         }
 
         $cashModes = $this->getCashModeNames();
+        $primaryCash = $this->primaryCashMode();
         $modes = [];
         foreach ($paySummary['data'] as $row) {
             $mode = $row['mode_of_payment'];
-            $isCash = in_array($mode, $cashModes, true);
-            $opening = $isCash ? $openingCash : 0.0;
-            // Kas: kurangi kembalian dari uang diterima; tambah modal awal.
-            $expected = (float) $row['total'] - ($isCash ? $totalChange : 0.0) + $opening;
+            $isPrimary = $mode === $primaryCash;
+            // Modal awal dan kembalian hanya di metode tunai utama (laci kas).
+            $opening = $isPrimary ? $openingCash : 0.0;
+            $expected = (float) $row['total'] - ($isPrimary ? $totalChange : 0.0) + $opening;
             $modes[] = [
                 'mode_of_payment' => $mode,
-                'is_cash' => $isCash,
+                'is_cash' => $isPrimary || in_array($mode, $cashModes, true),
                 'opening_amount' => $opening,
                 'expected_amount' => round($expected, 2),
             ];
         }
 
-        // Pastikan mode kas tetap muncul walau belum ada transaksi tunai (untuk setor modal awal).
-        $hasCash = collect($modes)->contains('is_cash', true);
-        if (! $hasCash && $openingCash > 0) {
+        // Metode tunai utama tetap muncul walau belum ada transaksi tunai di metode itu
+        // (untuk setor modal awal, atau kembalian dari pembayaran tunai metode lain).
+        if (! collect($modes)->contains('mode_of_payment', $primaryCash) && ($openingCash > 0 || $totalChange > 0)) {
             $modes[] = [
-                'mode_of_payment' => $cashModes[0] ?? 'Cash',
+                'mode_of_payment' => $primaryCash,
                 'is_cash' => true,
                 'opening_amount' => $openingCash,
-                'expected_amount' => round($openingCash, 2),
+                'expected_amount' => round($openingCash - $totalChange, 2),
             ];
         }
 
