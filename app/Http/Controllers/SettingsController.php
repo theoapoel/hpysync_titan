@@ -10,7 +10,7 @@ class SettingsController extends Controller
 {
     private const STORE_KEYS = [
         'store_name', 'store_tagline', 'store_address',
-        'store_phone', 'store_email', 'receipt_footer', 'pos_class',
+        'store_phone', 'store_email', 'receipt_footer', 'pos_class', 'pos_terminal_code',
         'pos_layout', 'pos_product_display', 'report_scope',
         'service_charge_enabled', 'service_charge_pct',
         'pb1_enabled', 'pb1_pct',
@@ -109,6 +109,7 @@ class SettingsController extends Controller
             'store_email'            => 'nullable|email|max:100',
             'receipt_footer'         => 'nullable|string|max:200',
             'pos_class'              => 'nullable|string|max:100',
+            'pos_terminal_code'      => ['nullable', 'string', 'max:6', 'regex:/^[A-Za-z0-9]+$/'],
             'pos_layout'             => 'nullable|in:index,quick,express',
             'pos_product_display'    => 'nullable|in:image,text',
             'report_scope'           => 'nullable|in:all,user',
@@ -163,6 +164,7 @@ class SettingsController extends Controller
             'receipt_footer'         => Setting::get('receipt_footer', 'Terima kasih atas kunjungan Anda!'),
             'pos_profile'            => Setting::get('erpnext_pos_profile', ''),
             'pos_class'              => Setting::get('pos_class', ''),
+            'pos_terminal_code'      => Setting::get('pos_terminal_code', ''),
             'pos_layout'             => Setting::get('pos_layout', 'index'),
             'pos_product_display'    => Setting::get('pos_product_display', 'image'),
             'service_charge_enabled' => Setting::get('service_charge_enabled', '0'),

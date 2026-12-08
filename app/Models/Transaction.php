@@ -59,12 +59,22 @@ class Transaction extends Model
 
     public static function generateInvoiceNo(): string
     {
-        $prefix = 'INV';
+        // Kode kasir (Pengaturan Toko) membedakan nomor transaksi tiap komputer kasir.
+        // Tanpa ini dua instalasi HPYSync di satu toko sama-sama menerbitkan
+        // INV-YYYYMMDD-0001, dan di ERP HPY tidak terlihat asal kasirnya.
+        $code = static::terminalCode();
+        $prefix = 'INV'.($code !== '' ? '-'.$code : '');
         $date = now()->format('Ymd');
         $last = static::whereDate('created_at', today())
             ->orderByDesc('id')->first();
         $seq = $last ? (intval(substr($last->invoice_no, -4)) + 1) : 1;
         return $prefix . '-' . $date . '-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** Kode kasir instalasi ini, mis. "K1". Kosong bila belum diatur. */
+    public static function terminalCode(): string
+    {
+        return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) Setting::get('pos_terminal_code', '')));
     }
 
     public function isPendingSync(): bool

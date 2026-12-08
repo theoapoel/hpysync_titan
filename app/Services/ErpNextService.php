@@ -587,7 +587,10 @@ class ErpNextService
         $cashier = $transaction->user;
         if ($cashier) {
             $erpUser = $cashier->erp_user_name;
-            $payload['remarks'] = 'Kasir POS: ' . $cashier->name . ' (' . ($erpUser ?: $cashier->email) . ')';
+            $terminal = Transaction::terminalCode();
+            $payload['remarks'] = ($terminal !== '' ? 'Kasir ' . $terminal . ' | ' : '')
+                . 'Kasir POS: ' . $cashier->name . ' (' . ($erpUser ?: $cashier->email) . ')'
+                . ' | ' . $transaction->invoice_no;
 
             $cashierField = trim((string) \App\Models\Setting::get('erpnext_cashier_field', ''));
             if ($cashierField !== '' && $erpUser) {

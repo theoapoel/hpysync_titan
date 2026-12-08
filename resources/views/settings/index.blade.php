@@ -85,6 +85,14 @@
                 </div>
 
                 <div class="form-group">
+                    <label class="form-label">Kode Kasir</label>
+                    <input type="text" name="pos_terminal_code" class="form-control"
+                        value="{{ $settings['pos_terminal_code'] ?? '' }}"
+                        placeholder="Contoh: K1, K2" maxlength="6" pattern="[A-Za-z0-9]+" style="text-transform:uppercase">
+                    <p style="font-size:12px;color:var(--text3);margin-top:4px;">Kode komputer kasir ini, huruf dan angka saja. Masuk ke nomor transaksi (INV-K1-YYYYMMDD-0001) dan ikut ke ERP HPY, sehingga terlihat transaksi berasal dari kasir mana. Beri kode berbeda untuk tiap komputer kasir di toko yang sama.</p>
+                </div>
+
+                <div class="form-group">
                     <label class="form-label">🧾 Thermal Printer (ESC/POS)</label>
                     <p style="font-size:12px;color:var(--text3);margin:2px 0 8px;">
                         Untuk fitur "Print Thermal" langsung ke printer 58mm.
