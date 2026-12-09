@@ -6,6 +6,7 @@
     <div><div class="page-title">Detail Transaksi</div><div class="page-subtitle">{{ $transaction->invoice_no }}</div></div>
     <div style="display:flex;gap:8px">
         <a href="{{ route('pos.print',$transaction) }}" target="_blank" class="btn btn-outline"><i class="fas fa-print"></i> Cetak Struk</a>
+        <button class="btn btn-outline" onclick="openEmailReceipt({{ $transaction->id }}, @js($transaction->customer?->email ?? ''))"><i class="fas fa-envelope"></i> Email Struk</button>
         @if($transaction->status === 'completed')
         <button id="cancelBtn" class="btn btn-danger" onclick="cancelTransaction()"><i class="fas fa-ban"></i> Batalkan</button>
         @endif
@@ -76,6 +77,7 @@
         </div>
     </div>
 </div>
+@include('pos._email-receipt')
 @endsection
 @push('scripts')
 <script>

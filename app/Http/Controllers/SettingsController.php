@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Models\Category;
+use App\Services\ReceiptMailService;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
@@ -53,7 +54,9 @@ class SettingsController extends Controller
             $lockedReportRoles = $reportRoles->pluck('name')->all();
         }
 
-        return view('settings.index', compact('settings', 'itemGroups', 'reportRoles', 'lockedReportRoles'));
+        $mail = ReceiptMailService::settings();
+
+        return view('settings.index', compact('settings', 'itemGroups', 'reportRoles', 'lockedReportRoles', 'mail'));
     }
 
     public function uploadLogo(Request $request)
@@ -123,6 +126,13 @@ class SettingsController extends Controller
             'thermal_printer_name'   => 'nullable|string|max:255',
             'mobile_api_key'         => 'nullable|string|max:64',
             'mobile_api_secret'      => 'nullable|string|max:64',
+            'smtp_host'              => 'nullable|string|max:150',
+            'smtp_port'              => 'nullable|integer|min:1|max:65535',
+            'smtp_encryption'        => 'nullable|in:tls,ssl',
+            'smtp_username'          => 'nullable|string|max:150',
+            'smtp_password'          => 'nullable|string|max:255',
+            'mail_from_address'      => 'nullable|email|max:150',
+            'mail_from_name'         => 'nullable|string|max:100',
         ]);
 
         // Checkboxes: jika tidak dicentang, request tidak mengirim nilai → default '0'
@@ -133,6 +143,18 @@ class SettingsController extends Controller
 
         foreach ($data as $key => $value) {
             Setting::set($key, $value ?? '', 'store');
+        }
+
+        // Email struk (SMTP). Password hanya diganti bila diisi; kosong = tetap yang lama.
+        foreach (ReceiptMailService::KEYS as $key) {
+            if ($request->has($key)) {
+                Setting::set($key, trim((string) $request->input($key, '')), 'mail');
+            }
+        }
+        if ($request->boolean('smtp_password_clear')) {
+            ReceiptMailService::storePassword('');
+        } elseif ((string) $request->input('smtp_password', '') !== '') {
+            ReceiptMailService::storePassword((string) $request->input('smtp_password'));
         }
 
         // Rentang tanggal laporan: daftar role yang terkunci ke hari ini.
@@ -151,6 +173,22 @@ class SettingsController extends Controller
         }
 
         return response()->json(['success' => true]);
+    }
+
+    /** Kirim email uji memakai pengaturan SMTP yang sudah tersimpan. */
+    public function testEmail(Request $request, ReceiptMailService $mailer)
+    {
+        $data = $request->validate(['email' => 'required|email|max:150']);
+
+        try {
+            $mailer->sendTest($data['email']);
+        } catch (\Throwable $e) {
+            \Log::warning('Uji email struk gagal: ' . $e->getMessage());
+
+            return response()->json(['success' => false, 'message' => ReceiptMailService::friendlyError($e)], 422);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Email uji terkirim ke ' . $data['email'] . '. Periksa kotak masuk (atau folder spam).']);
     }
 
     // Helper yang dipanggil oleh PosController

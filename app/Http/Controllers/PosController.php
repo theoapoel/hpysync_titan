@@ -457,6 +457,27 @@ class PosController extends Controller
         return view('pos.print-receipt', compact('transaction', 'store'));
     }
 
+    /** Kirim struk transaksi ke email pelanggan. */
+    public function emailReceipt(Request $request, Transaction $transaction, \App\Services\ReceiptMailService $mailer)
+    {
+        $data = $request->validate(['email' => 'required|email|max:150']);
+
+        try {
+            $mailer->sendReceipt($transaction, $data['email']);
+        } catch (\Throwable $e) {
+            \Log::warning("Email struk {$transaction->invoice_no} gagal: " . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => \App\Services\ReceiptMailService::friendlyError($e),
+            ], 422);
+        }
+
+        \Log::info("Email struk {$transaction->invoice_no} terkirim oleh user #" . auth()->id());
+
+        return response()->json(['success' => true, 'message' => 'Struk terkirim ke ' . $data['email']]);
+    }
+
     public function printKitchen(Request $request, Transaction $transaction)
     {
         $transaction->load('items.product.itemCategory', 'customer', 'user');

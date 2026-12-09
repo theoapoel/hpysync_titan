@@ -749,6 +749,7 @@
         <div class="modal-footer">
             <button class="btn btn-ghost" onclick="closeReceiptAndReset()"><i class="fas fa-times"></i> Tutup</button>
             <button class="btn btn-primary" onclick="printReceipt()"><i class="fas fa-print"></i> Cetak Struk</button>
+            <button class="btn btn-outline" onclick="if(lastReceipt) openEmailReceipt(lastReceipt.id, lastReceipt.customer ? lastReceipt.customer.email : '')"><i class="fas fa-envelope"></i> Email Struk</button>
             <button class="btn btn-success" onclick="closeReceiptAndReset()"><i class="fas fa-plus"></i> Pesanan Baru</button>
         </div>
     </div>
@@ -1714,6 +1715,7 @@ loadProducts();
 @include('pos._hold-orders')
 @if(\App\Models\PosShift::featureEnabled())
 @include('pos._shift')
+@include('pos._email-receipt')
 @endif
 </body>
 </html>

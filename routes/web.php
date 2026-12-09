@@ -175,6 +175,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/print-kitchen/{transaction}', [PosController::class, 'printKitchen'])->name('print-kitchen');
         Route::post('/print-kitchen-draft', [PosController::class, 'printKitchenDraft'])->name('print-kitchen-draft');
         Route::get('/direct-print/{transaction}', [PosController::class, 'directPrint'])->name('direct-print');
+        Route::post('/email-receipt/{transaction}', [PosController::class, 'emailReceipt'])
+            ->middleware('throttle:20,1')->name('email-receipt');
     });
 
     // Shift Kasir (Buka/Tutup Kasir) — POS Opening/Closing Entry
@@ -396,6 +398,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings', [SettingsController::class, 'save'])->name('settings.save');
         Route::post('/settings/logo', [SettingsController::class, 'uploadLogo'])->name('settings.logo.upload');
         Route::delete('/settings/logo', [SettingsController::class, 'removeLogo'])->name('settings.logo.remove');
+        Route::post('/settings/test-email', [SettingsController::class, 'testEmail'])
+            ->middleware('throttle:10,1')->name('settings.test-email');
     });
 
     // Hak Akses

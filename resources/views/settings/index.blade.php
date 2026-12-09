@@ -363,6 +363,59 @@
                     </div>
                 </div>
 
+                {{-- Email Struk (SMTP) --}}
+                <div class="form-group" style="border-top:1px solid var(--border);padding-top:16px">
+                    <label class="form-label"><i class="fas fa-envelope text-blue" style="margin-right:6px"></i>Email Struk (SMTP)</label>
+                    <p style="font-size:12px;color:var(--text3);margin:2px 0 10px;">
+                        Dipakai tombol "Email Struk" di kasir dan di detail transaksi. Isi dengan akun email toko.
+                        Port 587 memakai STARTTLS, port 465 memakai SSL/TLS.
+                    </p>
+                    <div style="display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:10px">
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Server SMTP (host)</label>
+                            <input type="text" name="smtp_host" class="form-control" value="{{ $mail['smtp_host'] }}" placeholder="smtp.gmail.com" maxlength="150">
+                        </div>
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Port</label>
+                            <input type="number" name="smtp_port" id="smtpPort" class="form-control" value="{{ $mail['smtp_port'] }}" placeholder="587" min="1" max="65535">
+                        </div>
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Keamanan</label>
+                            <select name="smtp_encryption" class="form-control" onchange="document.getElementById('smtpPort').value = this.value === 'ssl' ? 465 : 587">
+                                <option value="tls" {{ $mail['smtp_encryption'] !== 'ssl' ? 'selected' : '' }}>STARTTLS (587)</option>
+                                <option value="ssl" {{ $mail['smtp_encryption'] === 'ssl' ? 'selected' : '' }}>SSL/TLS (465)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Username</label>
+                            <input type="text" name="smtp_username" class="form-control" value="{{ $mail['smtp_username'] }}" placeholder="kasir@tokoanda.com" maxlength="150" autocomplete="off">
+                        </div>
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Password</label>
+                            <input type="password" name="smtp_password" class="form-control" value="" maxlength="255" autocomplete="new-password"
+                                placeholder="{{ $mail['smtp_password_set'] ? 'Tersimpan. Isi hanya untuk mengganti' : 'Password atau App Password' }}">
+                        </div>
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Email pengirim</label>
+                            <input type="email" name="mail_from_address" class="form-control" value="{{ $mail['mail_from_address'] }}" placeholder="Kosong = sama dengan username" maxlength="150">
+                        </div>
+                        <div>
+                            <label style="font-size:12px;font-weight:700">Nama pengirim</label>
+                            <input type="text" name="mail_from_name" class="form-control" value="{{ $mail['mail_from_name'] }}" placeholder="Kosong = nama toko" maxlength="100">
+                        </div>
+                    </div>
+                    <p style="font-size:12px;color:var(--text3);margin-top:8px;">
+                        Password disimpan terenkripsi dan tidak ditampilkan lagi. Untuk Gmail atau Google Workspace gunakan App Password (bukan password login biasa).
+                    </p>
+                    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+                        <input type="email" id="testEmailTo" class="form-control" placeholder="Alamat email untuk uji kirim" style="max-width:280px" value="{{ auth()->user()->email }}">
+                        <button type="button" class="btn btn-outline" id="testEmailBtn" onclick="testEmail()"><i class="fas fa-paper-plane"></i> Simpan lalu Kirim Email Uji</button>
+                    </div>
+                    <div id="testEmailMsg" style="font-size:12px;margin-top:6px;min-height:16px"></div>
+                </div>
+
                 <button type="button" class="btn btn-primary" id="saveBtn" onclick="saveSettings()">
                     <i class="fas fa-save"></i> Simpan Pengaturan
                 </button>
@@ -625,6 +678,42 @@ function updatePreview() {
     html += `<div style="text-align:center;font-size:10px;color:#aaa;margin-top:4px;">Powered by HPY Solution</div>`;
 
     document.getElementById('receiptPreview').innerHTML = html;
+}
+
+// Uji SMTP: simpan dulu isi form (termasuk password baru), lalu kirim email uji.
+async function testEmail() {
+    const btn = document.getElementById('testEmailBtn');
+    const msg = document.getElementById('testEmailMsg');
+    const to  = document.getElementById('testEmailTo').value.trim();
+    if (!to) { msg.style.color = 'var(--red)'; msg.textContent = 'Isi alamat email tujuan uji.'; return; }
+
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Mengirim...';
+    msg.style.color = 'var(--text3)';
+    msg.textContent = 'Menyimpan pengaturan lalu mengirim email uji...';
+
+    try {
+        await saveSettings();
+        const resp = await fetch('{{ route("settings.test-email") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            },
+            body: JSON.stringify({ email: to }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        msg.style.color = (resp.ok && data.success) ? 'var(--green)' : 'var(--red)';
+        msg.textContent = data.message || 'Email uji gagal dikirim.';
+    } catch (e) {
+        msg.style.color = 'var(--red)';
+        msg.textContent = 'Tidak bisa menghubungi server.';
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = label;
 }
 
 async function saveSettings() {
