@@ -36,6 +36,11 @@ class PosInvoiceSyncIdempotencyTest extends TestCase
         Setting::set('erpnext_api_key', 'k');
         Setting::set('erpnext_api_secret', 's');
         Setting::set('erpnext_company', 'HPY');
+        // Tanpa POS Profile tidak ada pengambilan template pajak ke ERP.
+        Setting::set('erpnext_pos_profile', '');
+        // Item uji bukan item ber-batch: tandai di cache supaya pemilihan Batch No (FEFO)
+        // tidak menambah panggilan ke ERP di luar urutan lookup, POST, submit yang diuji.
+        \Illuminate\Support\Facades\Cache::put('erp_item_has_batch_' . md5('KOPI-1'), false, 600);
     }
 
     /** Bangun service dengan HTTP client palsu yang mengembalikan $responses berurutan. */

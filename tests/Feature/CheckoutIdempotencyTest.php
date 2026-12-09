@@ -29,6 +29,8 @@ class CheckoutIdempotencyTest extends TestCase
         Setting::set('erpnext_api_secret', 's');
         // Auto-sync dimatikan: yang diuji pembuatan transaksinya, bukan jalur ERP.
         Setting::set('erp_auto_sync', '0');
+        // Wajib Buka/Tutup Kasir dimatikan: yang diuji kunci idempoten checkout, bukan shift.
+        Setting::set('pos_shift_enabled', '0');
     }
 
     private function kasir(): User
